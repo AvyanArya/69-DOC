@@ -157,6 +157,10 @@ def build_character(name, look, overrides=None, scale=1.0, coll=None):
         part("badge", (0.17, 0.025, 0.22), (-0.21, -p["torso_d"] / 2 - 0.018, hz + p["torso_h"] * 0.52),
              None, "spine", 0.01)
 
+    head = next(o for o in parts if o["part"] == "head")
+    if look.get("face", True):
+        apply_face(name, head, arm, look["skin"], look.get("face_set", "face"), look.get("glasses", False))
+
     if look.get("outfit"):
         apply_outfit(name, parts, look["outfit"])
 
@@ -165,6 +169,132 @@ def build_character(name, look, overrides=None, scale=1.0, coll=None):
     arm["character"] = name
     arm["layout"] = {k: float(v) for k, v in L.items()}
     return arm, parts
+
+
+def apply_face(name, head, arm, skin_hex, prefix="face", with_glasses=False):
+    """Painted face on the head front. Switch with arm["face"] (index into faces.EXPRESSIONS)
+    and arm["blink"] (0/1); key both with CONSTANT interpolation (see set_face / add_auto_blink)."""
+    import faces
+    open_p = os.path.join(C.FACES, f"{prefix}_atlas.png")
+    blink_p = os.path.join(C.FACES, f"{prefix}_atlas_blink.png")
+    if not os.path.exists(open_p):
+        faces.build_atlases(C.FACES, prefix, with_glasses)
+    n = len(faces.EXPRESSIONS)
+
+    # UVs: front face -> 0..1 tile space; every other face far outside (masked to skin)
+    me = head.data
+    uv = me.uv_layers.get("UVMap") or me.uv_layers.new(name="UVMap")
+    xs = [v.co.x for v in me.vertices]; zs = [v.co.z for v in me.vertices]
+    w, h = max(xs) - min(xs), max(zs) - min(zs)
+    for poly in me.polygons:
+        front = poly.normal.y < -0.9
+        for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            uv.data[li].uv = ((co.x + w / 2) / w, (co.z + h / 2) / h) if front else (-2.0, -2.0)
+
+    m = bpy.data.materials.new(f"{name}_head")
+    m.use_nodes = True
+    nt = m.node_tree; N = nt.nodes; Lk = nt.links.new
+    bsdf = N["Principled BSDF"]
+    bsdf.inputs["Roughness"].default_value = 0.5
+    bsdf.inputs["Coat Weight"].default_value = 0.2
+    tc = N.new("ShaderNodeTexCoord")
+    sep = N.new("ShaderNodeSeparateXYZ"); Lk(tc.outputs["UV"], sep.inputs[0])
+
+    def math_node(op, a, b=None, c=None, clamp=False):
+        mn = N.new("ShaderNodeMath"); mn.operation = op; mn.use_clamp = clamp
+        for i, v in enumerate((a, b, c)):
+            if v is None: continue
+            if isinstance(v, (int, float)): mn.inputs[i].default_value = v
+            else: Lk(v, mn.inputs[i])
+        return mn.outputs[0]
+
+    u, v = sep.outputs[0], sep.outputs[1]
+    mask = math_node("MULTIPLY",
+                     math_node("MULTIPLY", math_node("GREATER_THAN", u, -0.0001), math_node("LESS_THAN", u, 1.0001)),
+                     math_node("MULTIPLY", math_node("GREATER_THAN", v, -0.0001), math_node("LESS_THAN", v, 1.0001)))
+    face_val = N.new("ShaderNodeValue"); face_val.label = "face"
+    blink_val = N.new("ShaderNodeValue"); blink_val.label = "blink"
+    uc = math_node("MINIMUM", math_node("MAXIMUM", u, 0.0), 1.0)
+    vc = math_node("MINIMUM", math_node("MAXIMUM", v, 0.0), 1.0)
+    # tile-local u squeezed slightly so linear filtering never reads the neighbour tile
+    au = math_node("ADD", math_node("MULTIPLY_ADD", uc, 0.98 / n, 0.01 / n), math_node("DIVIDE", face_val.outputs[0], n))
+    comb = N.new("ShaderNodeCombineXYZ"); Lk(au, comb.inputs[0]); Lk(vc, comb.inputs[1])
+    texs = []
+    for pth in (open_p, blink_p):
+        t = N.new("ShaderNodeTexImage")
+        t.image = bpy.data.images.load(pth, check_existing=True)
+        t.extension = "EXTEND"; t.interpolation = "Cubic"
+        Lk(comb.outputs[0], t.inputs[0]); texs.append(t)
+    mixc = N.new("ShaderNodeMix"); mixc.data_type = "RGBA"
+    Lk(blink_val.outputs[0], mixc.inputs["Factor"]); Lk(texs[0].outputs["Color"], mixc.inputs[6]); Lk(texs[1].outputs["Color"], mixc.inputs[7])
+    mixa = N.new("ShaderNodeMix"); mixa.data_type = "FLOAT"
+    Lk(blink_val.outputs[0], mixa.inputs["Factor"]); Lk(texs[0].outputs["Alpha"], mixa.inputs[2]); Lk(texs[1].outputs["Alpha"], mixa.inputs[3])
+    alpha = math_node("MULTIPLY", mixa.outputs[0], mask)
+    final = N.new("ShaderNodeMix"); final.data_type = "RGBA"
+    final.inputs[6].default_value = C.hex2rgb(skin_hex)
+    Lk(alpha, final.inputs["Factor"]); Lk(mixc.outputs[2], final.inputs[7])
+    Lk(final.outputs[2], bsdf.inputs["Base Color"])
+
+    # drivers: rig custom props -> value nodes
+    arm["face"] = 0
+    arm["blink"] = 0
+    for node, prop in ((face_val, "face"), (blink_val, "blink")):
+        fc = node.outputs[0].driver_add("default_value")
+        drv = fc.driver; drv.type = "AVERAGE"
+        var = drv.variables.new(); var.name = prop; var.type = "SINGLE_PROP"
+        var.targets[0].id_type = "OBJECT"; var.targets[0].id = arm
+        var.targets[0].data_path = f'["{prop}"]'
+    head.data.materials.clear()
+    head.data.materials.append(m)
+    return m
+
+
+def set_face(arm, expr, frame):
+    """Key a face swap (constant interpolation = instant switch)."""
+    import faces
+    arm["face"] = faces.FACE[expr] if isinstance(expr, str) else int(expr)
+    arm.keyframe_insert('["face"]', frame=frame)
+    _constant(arm, '["face"]')
+
+
+def add_auto_blink(arm, start, end, seed=0, fps=None):
+    """Blink every 2-4 s with a per-character random offset; each blink lasts 3 frames."""
+    import random
+    fps = fps or C.FPS
+    rng = random.Random(seed)
+    f = start + rng.randint(int(0.3 * fps), int(2.0 * fps))
+    arm["blink"] = 0
+    arm.keyframe_insert('["blink"]', frame=start)
+    while f < end:
+        arm["blink"] = 1; arm.keyframe_insert('["blink"]', frame=f)
+        arm["blink"] = 0; arm.keyframe_insert('["blink"]', frame=f + 3)
+        f += rng.randint(2 * fps, 4 * fps)
+    _constant(arm, '["blink"]')
+
+
+def _constant(arm, path):
+    ad = arm.animation_data
+    if not ad or not ad.action:
+        return
+    for fc in _fcurves(ad):
+        if fc.data_path == path:
+            for k in fc.keyframe_points:
+                k.interpolation = "CONSTANT"
+
+
+def _fcurves(ad):
+    """F-curves of an action in Blender 4.4+ (layered/slotted actions) or older."""
+    act = ad.action
+    if hasattr(act, "layers") and act.layers:
+        out = []
+        for layer in act.layers:
+            for strip in layer.strips:
+                cb = strip.channelbag(ad.action_slot)
+                if cb:
+                    out.extend(cb.fcurves)
+        return out
+    return list(act.fcurves)
 
 
 def apply_outfit(name, parts, painter_name):
