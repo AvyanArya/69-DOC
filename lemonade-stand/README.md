@@ -16,7 +16,7 @@ python3 -m venv .venv && .venv/bin/pip install bpy==5.3.0 pillow numpy piper-tts
 | Places | `.venv/bin/python scripts/build_place_{waterpark,garage,kitchen,stand}.py` | `assets/places/*.blend`, `previews/E_*.png` |
 | Audio + timing | `.venv/bin/python scripts/make_audio.py` | `audio/{vo,hits,beat,mix}.wav`, `timing.json` |
 | Contact sheet | `.venv/bin/python scripts/shots.py all --still && .venv/bin/python scripts/contact_sheet.py` | `previews/I_contact_sheet.png` |
-| Render shots | `scripts/render_all.sh` (or `scripts/render_all.sh 05 06`), with `PCT` and `SAMPLES` env vars | `renders/shots/<id>/#####.png` |
+| Render shots | `python scripts/render_all.py` (any OS; uses your GPU automatically) or `scripts/render_all.sh`; env `PCT`, `SAMPLES`, `GPU=0` | `renders/shots/<id>/#####.png` |
 | Preview / final | `.venv/bin/python scripts/composite.py --preview` / `... composite.py` | `renders/preview.mp4` / `renders/final.mp4` |
 
 The renderer skips frames that already exist. Delete a shot's folder to re-render it.

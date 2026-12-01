@@ -6,10 +6,28 @@ from lib import C
 import character as ch
 
 
+def fix_image_paths():
+    """Textures were saved with absolute paths; re-point them into this checkout (any computer)."""
+    for img in bpy.data.images:
+        if img.source != "FILE" or not img.filepath:
+            continue
+        p = bpy.path.abspath(img.filepath)
+        if os.path.exists(p):
+            continue
+        name = os.path.basename(p.replace("\\", "/"))
+        for d in (C.TEXTURES, C.FACES):
+            cand = os.path.join(d, name)
+            if os.path.exists(cand):
+                img.filepath = cand
+                img.reload()
+                break
+
+
 def load(place):
     bpy.ops.wm.open_mainfile(filepath=os.path.join(C.PLACES, place + ".blend"))
     with bpy.data.libraries.load(C.CHARACTERS_BLEND, link=False) as (src, dst):
         dst.collections = [c for c in src.collections]
+    fix_image_paths()
     tmpl = bpy.data.collections.new("TEMPLATES")
     bpy.context.scene.collection.children.link(tmpl)
     for c in dst.collections:

@@ -191,10 +191,32 @@ def camera(loc, target, lens=None, focus_obj=None, fstop=None, coll=None):
     return cam
 
 
+def enable_gpu():
+    """Use the best available GPU backend (OptiX/CUDA/HIP/Metal/oneAPI). Returns the backend or None."""
+    try:
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+    except KeyError:
+        return None
+    for backend in ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI"):
+        try:
+            prefs.compute_device_type = backend
+        except TypeError:
+            continue
+        prefs.refresh_devices() if hasattr(prefs, "refresh_devices") else prefs.get_devices()
+        gpus = [d for d in prefs.devices if d.type != "CPU"]
+        if gpus:
+            for d in prefs.devices:
+                d.use = d.type != "CPU"
+            return backend
+    return None
+
+
 def render_setup(preview=True, samples=None, motion_blur=False):
     s = bpy.context.scene
     s.render.engine = C.ENGINE
     s.cycles.device = "CPU"
+    if os.environ.get("GPU", "auto") != "0" and enable_gpu():
+        s.cycles.device = "GPU"
     s.cycles.samples = samples or (C.SAMPLES_PREVIEW if preview else C.SAMPLES_FINAL)
     s.cycles.use_adaptive_sampling = True
     s.cycles.use_denoising = True
