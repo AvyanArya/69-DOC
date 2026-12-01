@@ -23,8 +23,8 @@ FPS = 30
 ENGINE = "CYCLES"
 SAMPLES_PREVIEW = 48
 SAMPLES_FINAL = 96
-VIEW_TRANSFORM = "AgX"
-LOOK = "AgX - Punchy"
+VIEW_TRANSFORM = "Filmic"
+LOOK = "High Contrast"
 EXPOSURE = 0.0
 GAMMA = 1.0
 
@@ -47,8 +47,8 @@ HERO_HAIR = "#2A1B14"
 SHOUT_YELLOW = "#FFD21F"
 
 # ---- Light rig (shared by every place) ---------------------------------------
-KEY = dict(color="#FFD8A8", power=900, size=2.5)     # warm key, front-left
-RIM = dict(color="#FFE2B8", power=2600, size=1.0)    # behind character
+KEY = dict(color="#FFE8CC", power=900, size=2.5)     # warm key, front-left
+RIM = dict(color="#FFEBD0", power=2600, size=1.0)    # behind character
 FILL = dict(color="#BFD4FF", power=180, size=4.0)    # cool soft fill
 WORLD_STRENGTH = 0.35
 

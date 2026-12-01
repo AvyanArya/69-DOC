@@ -9,6 +9,7 @@ Rotation conventions (pose bones, XYZ euler, degrees):
   spine/neck/head (point up): X+ = lean/nod forward, Y = turn (twist), Z = tilt sideways
 """
 import math
+import os
 
 import bpy
 from mathutils import Vector
@@ -116,9 +117,10 @@ def build_character(name, look, overrides=None, scale=1.0, coll=None):
     parts = []
 
     def part(n, dims, ctr, m, bone, bw=B, rot=(0, 0, 0)):
-        o = lib.block(f"{name}_{n}", dims, ctr, mat[m], bw, coll, rot)
+        o = lib.block(f"{name}_{n}", dims, ctr, mat.get(m), bw, coll, rot)
         lib.parent_to_bone(o, arm, bone)
         o["part"] = n
+        o["dims"] = list(dims)
         parts.append(o)
         return o
 
@@ -151,6 +153,13 @@ def build_character(name, look, overrides=None, scale=1.0, coll=None):
             ctr = (rel[0], rel[1], L["head_cz"] + rel[2])
             part(f"hair{i}", dims, ctr, "hair", "head", 0.05, rot)
 
+    if look.get("badge"):   # lanyard ID card hanging on the chest (char's right side)
+        part("badge", (0.17, 0.025, 0.22), (-0.21, -p["torso_d"] / 2 - 0.018, hz + p["torso_h"] * 0.52),
+             None, "spine", 0.01)
+
+    if look.get("outfit"):
+        apply_outfit(name, parts, look["outfit"])
+
     if scale != 1.0:
         arm.scale = (scale,) * 3
     arm["character"] = name
@@ -158,7 +167,28 @@ def build_character(name, look, overrides=None, scale=1.0, coll=None):
     return arm, parts
 
 
+def apply_outfit(name, parts, painter_name):
+    """Paint the flat clothing atlas and UV-wrap it onto the body blocks."""
+    import outfit
+    painter = getattr(outfit, "paint_" + painter_name)
+    textured = ("torso", "upper_arm", "lower_arm", "upper_leg", "lower_leg", "badge")
+    tex_parts = [o for o in parts if o["part"].split(".")[0] in textured]
+    regions, size = outfit.pack([(o["part"], tuple(o["dims"])) for o in tex_parts])
+    cv = outfit.Canvas(size)
+    painter(cv, regions)
+    cv.fabric()
+    cpath = os.path.join(C.TEXTURES, f"{name}_outfit.png")
+    bpath = os.path.join(C.TEXTURES, f"{name}_outfit_bump.png")
+    cv.save(cpath, bpath)
+    mat = outfit.atlas_material(f"{name}_outfit", cpath, bpath)
+    for o in tex_parts:
+        outfit.assign_uvs(o, regions[o["part"]], size)
+        o.data.materials.clear()
+        o.data.materials.append(mat)
+
+
 HERO_LOOK = dict(
     skin=C.HERO_SKIN, shirt="#F4F1EA", sleeve="#F4F1EA", pants="#1F2F5C",
     shin=C.HERO_SKIN, shoes="#1B1B1F", hair=C.HERO_HAIR, hair_style="side_part",
+    badge=True, outfit="hero",
 )

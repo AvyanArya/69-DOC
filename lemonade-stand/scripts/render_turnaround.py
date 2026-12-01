@@ -41,7 +41,11 @@ def rig_test_pose(on):
         pb["lower_leg.L"].rotation_euler = Euler((D(35), 0, 0))
         pb["upper_leg.R"].rotation_euler = Euler((D(10), 0, 0))
 
-views = [("FRONT", 0), ("3/4", -35), ("SIDE", -90), ("BACK", 180), ("3/4 BACK", 145), ("RIG TEST", -25)]
+close = "--close" in sys.argv
+if close:
+    bpy.data.objects.remove(cam)
+    cam = lib.camera((0, -4.6, 1.62), (0, 0, 1.42), lens=85)
+views = [("FRONT", 0), ("3/4", -38), ("3/4 LEFT", 38), ("BACK", 180)] if close else [("FRONT", 0), ("3/4", -35), ("SIDE", -90), ("BACK", 180), ("3/4 BACK", 145), ("RIG TEST", -25)]
 tiles = []
 for label, deg in views:
     rig.rotation_euler = (0, 0, math.radians(deg))
