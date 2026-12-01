@@ -35,8 +35,14 @@ for i, x in enumerate([-3.5, -2.5, -1.5, 1.5, 2.5]):
         P.box(f"UpKnob{i}", (0.08, 0.06, 0.08), (x + 0.3, BY - 0.62, 2.55), knob, 0.03, FAR)
 P.box("Counter", (W - 0.2, 1.0, 0.1), (0, BY - 0.5, 1.0), counter, 0.02, FAR)
 # window (left of centre) with lace curtain and morning sky outside
-P.box("WinFrame", (1.9, 0.15, 1.5), (-0.4, BY - 0.02, 2.55), P.mat("WinWhite", "#FFFFFF", 0.4), 0.04, FAR)
-P.plane("WinSky", 1.7, 1.3, (-0.4, BY + 0.02, 2.55), P.mat_emit("MorningSky", "#9CCBF2", 0.9), FAR)
+wf = P.mat("WinWhite", "#FFFFFF", 0.4)
+for nm, dims, ctr in (("WinTop", (1.9, 0.15, 0.12), (-0.4, BY - 0.05, 3.24)), ("WinBot", (1.9, 0.15, 0.12), (-0.4, BY - 0.05, 1.86)),
+                      ("WinL", (0.12, 0.15, 1.5), (-1.29, BY - 0.05, 2.55)), ("WinR", (0.12, 0.15, 1.5), (0.49, BY - 0.05, 2.55)),
+                      ("WinMid", (0.06, 0.1, 1.4), (-0.4, BY - 0.04, 2.55)), ("WinMidH", (1.7, 0.1, 0.06), (-0.4, BY - 0.04, 2.55))):
+    P.box(nm, dims, ctr, wf, 0.02, FAR)
+P.plane("WinSky", 1.7, 1.3, (-0.4, BY - 0.015, 2.55), P.mat_emit("MorningSky", "#9CCBF2", 1.1), FAR)
+for k in range(3):
+    P.box(f"OutsideTree{k}", (0.5, 0.01, 0.5), (-0.9 + k * 0.45, BY - 0.02, 2.2 + (k % 2) * 0.25), P.mat("OutTree", "#6DBF5A", 0.8), 0.0, FAR)
 lace = Image.new("RGBA", (512, 512), (0, 0, 0, 0)); dl = ImageDraw.Draw(lace)
 for i in range(0, 512, 32):
     for j in range(0, 512, 32):
