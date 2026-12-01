@@ -369,8 +369,8 @@ def s06(f0, f1, cast, rng):
     for o in bpy.data.objects:
         if o.name.startswith(("DeskTop", "DeskLeg", "DeskLemon", "LemonHalf", "Juicer", "Jug", "Fan", "WorkCable", "WorkShade", "WorkBulb")):
             o.hide_render = True
-    hero = person("HERO1", "HERO", cast, (-0.78, 0.9, 0), 90, "serious", f0, f1, seed=1, pose="handshake")
-    mq = person("MQ", "MANNEQUIN", cast, (0.78, 0.9, 0.08), -90, "deadpan", f0, f1, seed=2, idle=False, pose="handshake_mq")
+    hero = person("HERO1", "HERO", cast, (-0.6, 0.9, 0), 90, "serious", f0, f1, seed=1, pose="handshake")
+    mq = person("MQ", "MANNEQUIN", cast, (0.6, 0.9, 0.08), -90, "deadpan", f0, f1, seed=2, idle=False, pose="handshake_mq")
     hits = hits_in(f0, f1)
     M.pump(hero, "upper_arm.R", f0 + 4, (hits[0] - 6) if hits else f1, 7, 0.3)
     M.pump(mq, "upper_arm.R", f0 + 4, (hits[0] - 6) if hits else f1, 7, 0.3)
@@ -380,7 +380,8 @@ def s06(f0, f1, cast, rng):
         M.key_pose(mq, "handshake_mq", f - 3, extra={"upper_arm.R": (-12, 0, 0)})
         M.key_pose(mq, "handshake_mq", f, extra={"upper_arm.R": (12, 0, 0)})
         M.key_pose(mq, "handshake_mq", f + 4)
-    cam = camera((0.2, -3.0, 1.8), (0, 1.0, 1.85), lens=30, fstop=2.8, push=(0, 0.35, 0), f0=f0, f1=f1)
+    # over the (faceless) mannequin's shoulder so the hero's face reads 3/4 to camera
+    cam = camera((2.1, -1.5, 2.0), (-0.6, 0.9, 1.8), lens=32, fstop=2.4, push=(0, 0.3, 0), f0=f0, f1=f1)
     cam.data.dof.focus_object = bpy.data.objects["HERO1_head"]
     return hero, cam
 
