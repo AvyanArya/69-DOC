@@ -128,12 +128,28 @@ def starburst(img, k, seed, center):
     img.alpha_composite(lay)
 
 
-def frame_path(f):
+_RANGES = None
+
+
+def _ranges():
+    global _RANGES
+    if _RANGES is None:
+        import shots          # needs bpy; only used for the still fallback
+        _RANGES = shots.RANGES
+    return _RANGES
+
+
+def frame_path(f, stills=False):
     sh = os.path.join(C.RENDERS, "shots")
-    for sid in sorted(os.listdir(sh)):
+    for sid in sorted(os.listdir(sh)) if os.path.isdir(sh) else []:
         p = os.path.join(sh, sid, f"{f:05d}.png")
         if os.path.exists(p):
             return p
+    if stills:                # animatic: contact-sheet still of the shot covering this frame
+        for sid, (a, b) in _ranges().items():
+            if a <= f <= b:
+                p = os.path.join(C.PREVIEWS, "contact", f"{sid}.png")
+                return p if os.path.exists(p) else None
     return None
 
 
@@ -154,7 +170,7 @@ def main():
     last = Image.new("RGB", (W, H), (0, 0, 0))
     missing = 0
     for f in range(f_from, f_to + 1):
-        p = frame_path(f)
+        p = frame_path(f, stills="--stills" in args)
         if p:
             base = Image.open(p).convert("RGB").resize((W, H), Image.LANCZOS)
             last = base
