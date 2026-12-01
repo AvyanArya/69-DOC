@@ -55,7 +55,7 @@ def show(coll_name, on=True):
         c.hide_viewport = not on
 
 
-def render_frames(out_dir, f0, f1, step=1, pct=None, samples=None):
+def render_frames(out_dir, f0, f1, step=1, pct=None, samples=None, preroll=30, skip_existing=True):
     s = bpy.context.scene
     if pct:
         s.render.resolution_percentage = pct
@@ -63,8 +63,12 @@ def render_frames(out_dir, f0, f1, step=1, pct=None, samples=None):
         s.cycles.samples = samples
     s.render.use_persistent_data = True
     os.makedirs(out_dir, exist_ok=True)
+    for f in range(max(-200, f0 - preroll), f0):
+        s.frame_set(f)            # pre-roll so particles are already flowing
     for f in range(f0, f1 + 1):
         s.frame_set(f)            # step every frame so particles simulate
+        if skip_existing and os.path.exists(os.path.join(out_dir, f"{f:05d}.png")):
+            continue
         if (f - f0) % step == 0:
             s.render.filepath = os.path.join(out_dir, f"{f:05d}.png")
             bpy.ops.render.render(write_still=True)

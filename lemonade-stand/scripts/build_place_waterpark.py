@@ -57,12 +57,12 @@ P.tube("SlideBlue", [(3.5, 24.5, 13), (-2, 22, 11), (-7, 23, 8), (-11, 20, 5), (
        P.mat("SlideBlue", "#2D8CFF", 0.25, 0.5), FAR)
 P.tube("SlideRed", [(8.5, 24, 9), (13, 22, 7.5), (16, 25, 5.5), (19, 21, 3.5), (21, 17, 1.4)], 0.7,
        P.mat("SlideRed", "#FF4D4D", 0.25, 0.5), FAR)
-water = P.mat("Water", "#25B6E8", 0.04, 0.6)
+water = P.mat("Water", "#1C8FCF", 0.16, 0.25)
 pool = P.box("Pool", (14, 6, 0.3), (-6, 15.5, 0.12), water, 0.05, FAR)
 river = P.prim("grid", "LazyRiver", (12, 14, 0.15), water, FAR, x_subdivisions=40, y_subdivisions=20, size=1, scale=(10, 5, 1))
 for o in (river,):
     w = o.modifiers.new("Ripple", "WAVE"); w.height = 0.06; w.width = 0.6; w.speed = 0.04; w.narrowness = 1.2
-P.box("RiverEdge", (11, 6.2, 0.25), (12, 14, 0.05), P.mat("PlanterWhite", "#F5EFE4"), 0.05, FAR)
+P.box("RiverEdge", (11, 6.2, 0.25), (12, 14, -0.1), P.mat("PlanterWhite", "#F5EFE4"), 0.05, FAR)
 ring_cols = ["#FF4D6D", "#FFC93C", "#2EC4B6", "#9B5DE5", "#FF8C42"]
 for i in range(6):
     rx, ry = 8 + i * 1.6, 12.6 + (i % 2) * 2.6
