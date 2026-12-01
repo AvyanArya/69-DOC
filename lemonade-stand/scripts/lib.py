@@ -141,6 +141,7 @@ def area_light(name, color, power, size, loc, target=(0, 0, 1.2), coll=None):
     ld.size = size
     obj = bpy.data.objects.new(name, ld)
     obj.location = loc
+    obj.visible_camera = False
     look_at(obj, target)
     (coll or bpy.context.scene.collection).objects.link(obj)
     return obj

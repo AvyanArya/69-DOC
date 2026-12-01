@@ -21,8 +21,9 @@ FPS = 30
 
 # ---- Render (CPU only in this container: Cycles) ----------------------------
 ENGINE = "CYCLES"
-SAMPLES_PREVIEW = 48
-SAMPLES_FINAL = 96
+SAMPLES_PREVIEW = 12        # rough design video: low samples + denoise
+SAMPLES_FINAL = 16
+FINAL_SCALE = 67            # render at 720x1280, upscale to 1080x1920 on encode
 VIEW_TRANSFORM = "Filmic"
 LOOK = "High Contrast"
 EXPOSURE = 0.0
