@@ -221,3 +221,16 @@ def build_atlases(out_dir, prefix="face", with_glasses=False):
         atlas.save(path)
         paths.append(path)
     return paths
+
+
+def build_sunburn_mask(path):
+    """White where sunglasses were (keeps original skin), black elsewhere (sunburnt)."""
+    W, H = TILE_W, TILE_H
+    im = Image.new("L", (W, H), 0)
+    d = ImageDraw.Draw(im)
+    for ex, ey in (EYE_L, EYE_R):
+        d.rounded_rectangle([(ex - 0.15) * W, (ey - 0.115) * H, (ex + 0.15) * W, (ey + 0.10) * H],
+                            radius=int(0.06 * W), fill=255)
+    d.rectangle([EYE_L[0] * W, (EYE_L[1] - 0.06) * H, EYE_R[0] * W, (EYE_L[1] + 0.02) * H], fill=255)
+    d.rectangle([0, (EYE_L[1] - 0.03) * H, W, (EYE_L[1] + 0.01) * H], fill=255)   # arms to the side
+    im.filter(ImageFilter.GaussianBlur(4)).save(path)

@@ -63,3 +63,9 @@ CAPTION_HEIGHT_PX = 160
 CAPTION_OUTLINE_PX = 12
 CAPTION_Y_FRAC = 0.70       # centre of caption, fraction of height from top
 SAFE_TOP_FRAC, SAFE_BOTTOM_FRAC = 0.10, 0.15
+
+# ---- Crowd variety -------------------------------------------------------------
+CROWD_TINTS = ["#FF7A2F", "#20B8B0", "#FF6FAE", "#6EC3FF", "#FFD23F", "#3A86FF", "#8E7CFF", "#FF9F1C",
+               "#2EC4B6", "#E63946", "#F15BB5", "#00BBF9", "#9B5DE5", "#FEE440", "#06D6A0", "#FFFFFF"]
+HAIR_COLORS = ["#1A120D", "#2B1D14", "#6B3B1F", "#A0522D", "#E3C16F", "#3B2A20", "#D9A066"]
+CROWD_TEMPLATES = ["CROWD_A", "CROWD_B", "CROWD_B2", "CROWD_C", "CROWD_D", "CROWD_E"]
