@@ -9,8 +9,21 @@ const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 
 // Async scrypt runs on libuv's thread pool, so a burst of logins no longer
 // blocks every other request while each hash is worked out.
-const scrypt = (pw, salt, len, opts) => new Promise((resolve, reject) =>
-  crypto.scrypt(pw, salt, len, { ...opts, maxmem: 64 * 1024 * 1024 }, (err, key) => (err ? reject(err) : resolve(key))));
+// At most POOL - 2 hashes run at once, so two threads stay free for static
+// files, compression and the database's neighbours. The rest wait in a queue.
+const POOL = Number(process.env.UV_THREADPOOL_SIZE) || 4;
+const MAX_HASHING = Math.max(1, POOL - 2);
+let running = 0;
+const waiting = [];
+const slot = () => (running < MAX_HASHING ? (running++, Promise.resolve()) : new Promise((r) => waiting.push(r)));
+const release = () => { const next = waiting.shift(); if (next) next(); else running--; };
+const scrypt = async (pw, salt, len, opts) => {
+  await slot();
+  try {
+    return await new Promise((resolve, reject) =>
+      crypto.scrypt(pw, salt, len, { ...opts, maxmem: 64 * 1024 * 1024 }, (err, key) => (err ? reject(err) : resolve(key))));
+  } finally { release(); }
+};
 
 const encode = (salt, hash) => ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64'), hash.toString('base64')].join('$');
 

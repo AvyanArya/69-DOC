@@ -507,6 +507,7 @@ ROUTER = '''<script>
         });
 
         window.scrollTo(0, 0);
+        current.classList.remove('route-in'); void current.offsetWidth; current.classList.add('route-in');
         observed = reveal(current);
 
         var video = current.querySelector('video.bg-video');

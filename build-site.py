@@ -97,6 +97,7 @@ body {
 @keyframes heroFloat { 50% { transform: translateY(-12px); } }
 @media (prefers-reduced-motion: reduce) { .hero-mascot { animation: none; } }
 @media (max-width: 760px) { .page-hero.has-art { grid-template-columns: 1fr; gap: 1rem; } .hero-mascot { width: 170px; } }
+@media (max-width: 420px) { .hero-mascot { width: 118px; } }
 /* Cards float when you point at them. */
 .rest .panel { transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s ease, border-color .3s ease; }
 .rest .panel:hover { transform: translateY(-8px); box-shadow: 0 26px 50px -24px color-mix(in srgb, var(--accent-b) 80%, transparent); border-color: color-mix(in srgb, var(--accent-b) 65%, transparent); }
@@ -334,7 +335,7 @@ def page(fname, title, desc, accents, head, grad, lede, body, actions=None):
 </body>
 </html>
 ''' % (title, desc, HEAD_LINKS, STYLE, a, b, c, SUB_CSS, ATMO, NAV,
-       (' has-art' if mascot else ''), mascot, ('<span class="soon-banner">Coming soon &middot; not out yet</span>' if mascot else ''), head, grad, lede, actions_html, body, FOOTER, CONSENT_HTML, SCRIPT)
+       (' has-art' if mascot else ''), mascot, ('<span class="soon-banner">Coming soon &middot; not out yet</span>' if fname in ('leaf.html', 'atlas.html', 'shield.html', 'forge.html', 'worlds.html') else ''), head, grad, lede, actions_html, body, FOOTER, CONSENT_HTML, SCRIPT)
 
     open(os.path.join(ROOT, fname), 'w').write(html)
     return fname
@@ -425,12 +426,12 @@ WORLDS = [
 ]
 
 FEATURES = [
-    ('AI Financial Twin', 'A cinematic profile of your money personality, strengths and biggest leak.'),
+    ('Financial Twin', 'A cinematic profile of your money personality, strengths and biggest leak.'),
     ('Wealth Simulator', 'Drag a few habits and watch your 10-year future recalculate in real time.'),
     ('Benchmark Dashboard', 'See every category against realistic ranges for your region and income.'),
     ('Investment Guidance', 'Educational pathways from emergency fund to diversified portfolio.'),
     ('Market Intelligence', 'Indices, sectors and stock insights, explained for humans.'),
-    ('AI Assistant', 'Ask anything about your money and get calm, contextual answers.'),
+    ('Lumi, your money assistant', 'Ask anything about your money and get calm, contextual answers.'),
     ('Subscription Detector', 'Surface the quiet recurring spend draining your account.'),
     ('Emergency Fund', 'Know your true safety number and the fastest way to reach it.'),
     ('Budget & Goals', 'Your own categories, your own targets, and progress that updates itself.'),
@@ -766,11 +767,11 @@ def build():
 
     # ---- legal ----
     made.append(page('privacy.html', 'Privacy Policy | Lumera',
-        'What Lumera does with information about you. Everything you enter stays in your browser.',
+        'What Lumera does with information about you: what is stored, where, why, and how to export or delete it.',
         ('#1d4ed8', '#3b82f6', '#67e8f9'),
         'Privacy', 'Policy',
-        'Everything you type into Lumera stays in your own browser. We have no server that stores it, '
-        'cannot read it, and could not hand it over if asked. Here is the whole picture.',
+        'Your account and figures are stored on our servers, with your figures encrypted, so they follow you '
+        'between devices. We never sell them or use them for advertising. Here is the whole picture.',
         '    <section class="section tight">' + _legal.PRIVACY + '</section>\n',
         actions=[('Cookies & storage', 'cookies.html', False), ('Terms', 'terms.html', False)]))
 

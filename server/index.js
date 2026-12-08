@@ -1,6 +1,10 @@
 'use strict';
 // Lumera server: `node server/index.js` (or `npm start`).
 // Serves the site from public/ and the API under /api. See BACKEND.md.
+// Password hashing, file reads and compression share libuv's thread pool
+// (4 threads by default). A bigger pool, with hashing capped below its size
+// (server/security.js), keeps pages fast while people sign up or log in.
+process.env.UV_THREADPOOL_SIZE = process.env.UV_THREADPOOL_SIZE || '12';
 const http = require('node:http');
 const config = require('./config');
 const { createApp, VERSION } = require('./app');

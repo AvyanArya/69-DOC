@@ -273,10 +273,10 @@
   }
 
   /* ===== Keyframes ===== */
-  @keyframes fadeUp{ from{opacity:0; transform:translateY(16px)} to{opacity:1; transform:none} }
+  @keyframes fadeUp{ from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none} }
   @keyframes fadeIn{ from{opacity:0} to{opacity:1} }
   @keyframes scaleIn{ from{opacity:0; transform:scale(.96)} to{opacity:1; transform:scale(1)} }
-  @keyframes popIn{ 0%{opacity:0; transform:scale(.8)} 60%{transform:scale(1.04)} 100%{opacity:1; transform:scale(1)} }
+  @keyframes popIn{ 0%{opacity:0; transform:scale(.9)} 60%{transform:scale(1.04)} 100%{opacity:1; transform:scale(1)} }
   @keyframes floaty{ 0%,100%{transform:translateY(0)} 50%{transform:translateY(-9px)} }
 
   /* ===== CV & LinkedIn Lab: laboratory motion ===== */
@@ -312,9 +312,9 @@
   @keyframes drip{ 0%{transform:translateY(-6px); opacity:0} 30%{opacity:1} 100%{transform:translateY(16px); opacity:0} }
   @keyframes pulse-ring{ 0%{box-shadow:0 0 0 0 rgba(191,160,106,.35)} 70%{box-shadow:0 0 0 14px rgba(191,160,106,0)} 100%{box-shadow:0 0 0 0 rgba(191,160,106,0)} }
 
-  .anim-fadeUp{ animation:fadeUp .7s cubic-bezier(.22,1,.36,1) both; }
-  .anim-fadeIn{ animation:fadeIn .8s ease both; }
-  .anim-scaleIn{ animation:scaleIn .6s cubic-bezier(.22,1,.36,1) both; }
+  .anim-fadeUp{ animation:fadeUp .45s cubic-bezier(.22,1,.36,1) both; }
+  .anim-fadeIn{ animation:fadeIn .3s cubic-bezier(.22,1,.36,1) both; }
+  .anim-scaleIn{ animation:scaleIn .24s cubic-bezier(.22,1,.36,1) both; }
   @keyframes slideIn{ from{opacity:0; transform:translateX(28px)} to{opacity:1; transform:translateX(0)} }
   .anim-slideIn{ animation:slideIn .34s cubic-bezier(.22,1,.36,1) both; }
   @keyframes slideOutR{ from{opacity:1; transform:translateX(0)} to{opacity:0; transform:translateX(28px)} }
@@ -594,6 +594,7 @@
     font-size:10px; font-weight:600; color:rgb(var(--c-charcoal)); background:rgba(22,21,33,.82); border:1px solid rgba(255,255,255,.14);
     backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
   .demo-banner svg{ color:#F5C77A; flex-shrink:0; }
+  @media (max-width:820px){ .demo-banner{ bottom:calc(max(14px, env(safe-area-inset-bottom)) + 68px); } }
   .demo-banner-cta{ margin-left:4px; font-weight:700; font-size:10px; padding:1px 7px; border-radius:999px; background:rgba(255,255,255,.12); }
   .demo-banner-cta:hover{ background:rgba(255,255,255,.2); }
   /* ---- header search bar ---- */
@@ -1087,7 +1088,30 @@
 
   /* Buttons */
   .btn{ display:inline-flex; align-items:center; justify-content:center; gap:.5rem; font-weight:600; border-radius:999px; transition:all .35s cubic-bezier(.22,1,.36,1); cursor:pointer; border:1px solid transparent; white-space:nowrap; }
-  .btn:active{ transform:translateY(1px) scale(.99); }
+  .btn:active{ transform:scale(.97); }
+  /* ---- Motion and touch rules (DESIGN.md "Motion"): entrances under 300 ms,
+     ease-out, from scale .97-.99 and a few px, never from scale(0); press = .97;
+     hover lifts only where a real pointer can hover. ---- */
+  @keyframes pageIn{ from{ opacity:0; transform:translateY(8px) scale(.995); } to{ opacity:1; transform:none; } }
+  main.page-in{ animation:pageIn .26s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes sheetIn{ from{ opacity:0; transform:translateY(6px) scale(.97); } to{ opacity:1; transform:none; } }
+  [role="dialog"][aria-modal="true"] > :not(.no-anim):last-child{ animation:sheetIn .22s cubic-bezier(.22,1,.36,1) both; }
+  button, a, [role="button"], summary{ -webkit-tap-highlight-color:transparent; touch-action:manipulation; }
+  @media (hover:none){ .lg-dock-btn:hover, .tilt:hover, .ws-tile:hover, .card-hover:hover{ transform:none !important; } }
+  /* iPhone zooms the page when a field under 16px gets focus. */
+  @media (max-width:640px){ input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea{ font-size:16px !important; } }
+  [role="dialog"], .modal, .sheet{ overscroll-behavior:contain; }
+  [id]{ scroll-margin-top:84px; }
+  .btn[aria-busy="true"]{ cursor:progress; opacity:.7; }
+  /* Staging feedback button: a side tab on wide screens; on narrow ones a small
+     round button low on the left, so it never covers the edge of a list. */
+  .fb-tab{ writing-mode:vertical-rl; transform:translateY(-50%) rotate(180deg); }
+  .fb-tab .fb-icon{ display:none; }
+  @media (max-width:767px){
+    .fb-tab{ writing-mode:horizontal-tb; transform:none !important; top:auto !important; right:auto !important; left:10px; bottom:calc(96px + env(safe-area-inset-bottom));
+      width:36px; height:36px; padding:0 !important; border-radius:999px !important; display:grid; place-items:center; font-size:16px !important; opacity:.92; }
+    .fb-tab .fb-word{ display:none; } .fb-tab .fb-icon{ display:inline; }
+  }
   .btn-primary{ background:linear-gradient(180deg,var(--p1,#8B5CF6),var(--p2,#6D28D9)); color:#fff; box-shadow:0 6px 18px rgba(var(--pshadow,109,40,217),.32); }
   .btn-primary:hover{ box-shadow:0 10px 30px rgba(var(--pshadow,109,40,217),.45); transform:translateY(-2px); }
   .btn-gold{ background:linear-gradient(180deg,#caa971,#b0894f); color:#2a2016; box-shadow:0 6px 20px rgba(176,137,79,.35); }
@@ -1416,13 +1440,13 @@ const STR = {
   en:{
     tagline:'Financial intelligence, refined.',
     nav_home:'Home', nav_dashboard:'Dashboard', nav_twin:'Financial Twin', nav_sim:'Wealth Simulator',
-    nav_invest:'Investing', nav_market:'Markets', nav_assistant:'AI Assistant', nav_budget:'Budget',
+    nav_invest:'Investing', nav_market:'Markets', nav_assistant:'Lumi Assistant', nav_budget:'Budget',
     nav_goals:'Goals', nav_emergency:'Emergency Fund', nav_subs:'Subscriptions', nav_debt:'Debt',
     nav_networth:'Net Worth', nav_learn:'Learn', nav_pricing:'Pricing', nav_privacy:'Privacy', nav_settings:'Settings',
     cta_start:'Start your 30-day review', cta_market:'Explore market intelligence', cta_how:'See how it works',
     cta_open:'Open the dashboard', continue:'Continue', back:'Back', skip:'Skip', finish:'Finish', save:'Save',
     hero_h1:'Your personal financial intelligence system.',
-    hero_sub:'Track one month of spending, compare your habits against real-world benchmarks, and receive AI-powered guidance to save smarter, spend better, and invest with confidence.',
+    hero_sub:'Track one month of spending, compare your habits against real-world benchmarks, and get personalised guidance to save smarter, spend better, and invest with confidence.',
     disclaimer:'Lumera provides educational financial guidance only, not licensed financial advice. We do not guarantee investment returns. Figures, scores and projections are estimates based on what you enter. Always do your own research or consult a qualified professional.',
     sec_problem:'The problem', sec_how:'How it works', sec_features:'A complete financial operating system',
     sec_trust:'Built private. Built to be trusted.', sec_market:'Market intelligence, explained for humans',
@@ -1448,7 +1472,7 @@ const STR = {
   fr:{
     tagline:'L’intelligence financière, raffinée.',
     nav_home:'Accueil', nav_dashboard:'Tableau de bord', nav_twin:'Jumeau financier', nav_sim:'Simulateur de patrimoine',
-    nav_invest:'Investir', nav_market:'Marchés', nav_assistant:'Assistant IA', nav_budget:'Budget',
+    nav_invest:'Investir', nav_market:'Marchés', nav_assistant:'Assistant Lumi', nav_budget:'Budget',
     nav_goals:'Objectifs', nav_emergency:'Fonds d’urgence', nav_subs:'Abonnements', nav_debt:'Dettes',
     nav_networth:'Valeur nette', nav_learn:'Apprendre', nav_pricing:'Tarifs', nav_privacy:'Confidentialité', nav_settings:'Réglages',
     cta_start:'Démarrer votre bilan de 30 jours', cta_market:'Explorer l’intelligence de marché', cta_how:'Voir comment ça marche',
@@ -1464,7 +1488,7 @@ const STR = {
   es:{
     tagline:'Inteligencia financiera, refinada.',
     nav_home:'Inicio', nav_dashboard:'Panel', nav_twin:'Gemelo financiero', nav_sim:'Simulador de riqueza',
-    nav_invest:'Invertir', nav_market:'Mercados', nav_assistant:'Asistente IA', nav_budget:'Presupuesto',
+    nav_invest:'Invertir', nav_market:'Mercados', nav_assistant:'Asistente Lumi', nav_budget:'Presupuesto',
     nav_goals:'Metas', nav_emergency:'Fondo de emergencia', nav_subs:'Suscripciones', nav_debt:'Deudas',
     nav_networth:'Patrimonio neto', nav_learn:'Aprender', nav_pricing:'Precios', nav_privacy:'Privacidad', nav_settings:'Ajustes',
     cta_start:'Inicia tu revisión de 30 días', cta_market:'Explorar inteligencia de mercado', cta_how:'Ver cómo funciona',
@@ -1480,7 +1504,7 @@ const STR = {
   hi:{
     tagline:'वित्तीय बुद्धिमत्ता, परिष्कृत।',
     nav_home:'होम', nav_dashboard:'डैशबोर्ड', nav_twin:'फाइनेंशियल ट्विन', nav_sim:'वेल्थ सिम्युलेटर',
-    nav_invest:'निवेश', nav_market:'बाज़ार', nav_assistant:'AI सहायक', nav_budget:'बजट',
+    nav_invest:'निवेश', nav_market:'बाज़ार', nav_assistant:'Lumi सहायक', nav_budget:'बजट',
     nav_goals:'लक्ष्य', nav_emergency:'आपातकालीन कोष', nav_subs:'सब्सक्रिप्शन', nav_debt:'कर्ज़',
     nav_networth:'कुल संपत्ति', nav_learn:'सीखें', nav_pricing:'मूल्य', nav_privacy:'गोपनीयता', nav_settings:'सेटिंग्स',
     cta_start:'अपनी 30-दिन समीक्षा शुरू करें', cta_market:'मार्केट इंटेलिजेंस देखें', cta_how:'यह कैसे काम करता है',
@@ -1496,7 +1520,7 @@ const STR = {
   ur:{
     tagline:'مالی ذہانت، بہتر انداز میں۔',
     nav_home:'ہوم', nav_dashboard:'ڈیش بورڈ', nav_twin:'مالی جُڑواں', nav_sim:'دولت سمیولیٹر',
-    nav_invest:'سرمایہ کاری', nav_market:'اسٹاک مارکیٹ', nav_assistant:'AI معاون', nav_budget:'بجٹ',
+    nav_invest:'سرمایہ کاری', nav_market:'اسٹاک مارکیٹ', nav_assistant:'Lumi معاون', nav_budget:'بجٹ',
     nav_goals:'اہداف', nav_emergency:'ایمرجنسی فنڈ', nav_subs:'سبسکرپشنز', nav_debt:'قرض',
     nav_networth:'مجموعی مالیت', nav_learn:'سیکھیں', nav_pricing:'قیمتیں', nav_privacy:'رازداری', nav_settings:'ترتیبات',
     cta_start:'اپنا 30 دن کا جائزہ شروع کریں', cta_market:'مارکیٹ کی معلومات دیکھیں', cta_how:'یہ کیسے کام کرتا ہے',
@@ -1512,7 +1536,7 @@ const STR = {
   de:{
     tagline:'Finanzintelligenz, verfeinert.',
     nav_home:'Start', nav_dashboard:'Dashboard', nav_twin:'Finanz-Zwilling', nav_sim:'Vermögenssimulator',
-    nav_invest:'Investieren', nav_market:'Börse', nav_assistant:'KI-Assistent', nav_budget:'Budget',
+    nav_invest:'Investieren', nav_market:'Börse', nav_assistant:'Lumi-Assistent', nav_budget:'Budget',
     nav_goals:'Ziele', nav_emergency:'Notgroschen', nav_subs:'Abos', nav_debt:'Schulden',
     nav_networth:'Nettovermögen', nav_learn:'Lernen', nav_pricing:'Preise', nav_privacy:'Datenschutz', nav_settings:'Einstellungen',
     cta_start:'30-Tage-Check starten', cta_market:'Marktdaten erkunden', cta_how:'So funktioniert es',
@@ -1576,7 +1600,7 @@ const UI_TR={
   'Community':['المجتمع','کمیونٹی','समुदाय','Communauté','Comunidad','Community'],
   'Chat History':['سجل المحادثات','چیٹ کی تاریخ','चैट इतिहास','Historique des discussions','Historial de chat','Chat-Verlauf'],
   'Benchmarks':['المعايير','معیارات','बेंचमार्क','Références','Referencias','Benchmarks'],
-  'AI Recommendations':['توصيات الذكاء الاصطناعي','AI سفارشات','AI सिफारिशें','Recommandations IA','Recomendaciones de IA','KI-Empfehlungen'],
+  'Recommendations':['التوصيات','سفارشات','सिफारिशें','Recommandations','Recomendaciones','Empfehlungen'],
   'Word of the Day':['كلمة اليوم','دن کا لفظ','आज का शब्द','Le mot du jour','Palabra del día','Wort des Tages'],
   'Explore':['استكشف','دریافت کریں','अन्वेषण करें','Explorer','Explorar','Entdecken'],
   'Open':['افتح','کھولیں','खोलें','Ouvrir','Abrir','Öffnen'],
@@ -1609,7 +1633,7 @@ const UI_TR={
   'Savings opportunity':['فرصة الادخار','بچت کا موقع','बचत का अवसर','Potentiel d’épargne','Oportunidad de ahorro','Sparpotenzial'],
   'Benchmark comparison':['مقارنة المعايير','معیار سے موازنہ','बेंचमार्क तुलना','Comparaison aux références','Comparación con referencias','Benchmark-Vergleich'],
   'Money leak detector':['كاشف تسرّب المال','پیسے کے رساؤ کا پتہ','पैसे की लीक का पता','Détecteur de fuites d’argent','Detector de fugas de dinero','Geldleck-Detektor'],
-  'AI recommendations':['توصيات الذكاء الاصطناعي','AI سفارشات','AI सिफारिशें','Recommandations IA','Recomendaciones de IA','KI-Empfehlungen'],
+  'Your recommendations':['توصياتك','آپ کی سفارشات','आपकी सिफारिशें','Vos recommandations','Tus recomendaciones','Deine Empfehlungen'],
   'Future projection':['التوقع المستقبلي','مستقبل کا تخمینہ','भविष्य का अनुमान','Projection future','Proyección futura','Zukunftsprognose'],
   'Score breakdown':['تفصيل النتيجة','اسکور کی تفصیل','स्कोर विवरण','Détail du score','Desglose del puntaje','Score-Aufschlüsselung'],
   'Health score':['درجة الصحة المالية','ہیلتھ اسکور','हेल्थ स्कोर','Score de santé','Puntaje de salud','Gesundheitswert'],
@@ -2375,8 +2399,16 @@ function Pill({ children, tone='neutral', className='' }){
 function Btn({ children, variant='primary', to, onClick, className='', icon, iconR, type }){
   const app = useApp();
   const cls = cx('btn px-5 py-3 text-sm', variant==='primary'&&'btn-primary', variant==='gold'&&'btn-gold', variant==='ghost'&&'btn-ghost', className);
-  const handle = (e)=>{ if(onClick) onClick(e); if(to) app.nav(to); };
-  return <button type={type||'button'} onClick={handle} className={cls}>
+  // If the action is async, the button stays disabled until it settles, so a
+  // double tap cannot run it twice.
+  const [pending, setPending] = useState(false);
+  const handle = (e)=>{
+    if(pending) return;
+    const r = onClick ? onClick(e) : null;
+    if(r && typeof r.then==='function'){ setPending(true); r.finally(()=>setPending(false)); }
+    if(to) app.nav(to);
+  };
+  return <button type={type||'button'} onClick={handle} className={cls} disabled={pending} aria-busy={pending||undefined}>
     {icon&&<Icon name={icon} size={17}/>}{children}{iconR&&<Icon name={iconR} size={17}/>}
   </button>;
 }
@@ -2926,7 +2958,7 @@ function GlobalSearch(){
       if(!it||seen[r]||!flagForRoute(app.flags,r)) return; seen[r]=1;
       out.push({ to:r, label:t(it.k), desc:SUB_TOOL_DESC[r]||'', emoji:TOOL_EMOJI[r]||'•', world:s.name }); }));
     ['/assistant','/settings','/about','/team','/pricing','/privacy','/hub'].forEach(r=>{ if(seen[r]) return; seen[r]=1;
-      const names={'/assistant':'AI Assistant','/settings':'Settings','/about':'About Lumera','/team':'Our Team','/pricing':'Pricing','/privacy':'Privacy','/hub':'The Lumera family'};
+      const names={'/assistant':'Lumi Assistant','/settings':'Settings','/about':'About Lumera','/team':'Our Team','/pricing':'Pricing','/privacy':'Privacy','/hub':'The Lumera family'};
       out.push({ to:r, label:names[r], desc:SUB_TOOL_DESC[r]||'', emoji:'⚙️', world:'Lumera' }); });
     return out;
   },[app.flags,t]);
@@ -3061,9 +3093,9 @@ function SyncStatus(){
 function TopBar(){
   const app = useApp(); const { t } = app; const m = app.metrics;
   return <header className="sticky top-0 z-30 glass border-b border-line lg-topbar lg-glass">
-    <div className="flex items-center gap-2.5 px-3 sm:px-4 h-16">
+    <div className="flex items-center gap-1.5 min-[360px]:gap-2.5 px-2 min-[360px]:px-3 sm:px-4 h-16">
       <button className="lg:hidden grid place-items-center h-10 w-10 rounded-xl hover:bg-sand" onClick={()=>app.setMobileMenu(true)} aria-label="Open menu"><Icon name="menu"/></button>
-      <button className="lg:hidden" onClick={()=>app.nav(app.user?'/dashboard':'/')} aria-label="Lumera home"><Logo size={16}/></button>
+      <button className="lg:hidden max-[359px]:hidden" onClick={()=>app.nav(app.user?'/dashboard':'/')} aria-label="Lumera home"><Logo size={16}/></button>
       {/* Search sits in the middle; language and currency live up here, where
           people look for them, rather than in a page switcher. */}
       <GlobalSearch/>
@@ -3090,7 +3122,7 @@ function Dock(){
   return <nav aria-label="Dock" className="lg-dock lg-glass">
     <B on={route==='/dashboard'} label="Home" onClick={()=>app.nav('/dashboard')}><Icon name="grid" size={19}/></B>
     <B label="Search (Ctrl+K)" onClick={()=>window.dispatchEvent(new Event('lumera:search'))}><Icon name="search" size={19}/></B>
-    <B label={guide?`Ask ${g.name}`:'AI assistant'} onClick={()=>guide?window.dispatchEvent(new Event('lumera:guide')):app.nav('/assistant')}>
+    <B label={guide?`Ask ${g.name}`:'Lumi assistant'} onClick={()=>guide?window.dispatchEvent(new Event('lumera:guide')):app.nav('/assistant')}>
       <span className="lg-dock-lumi" style={{'--glow':hexToRgbList(accent)}}><img src={art} alt="" aria-hidden="true" draggable="false"/></span></B>
     <B on={route==='/review'} label="Update my figures" onClick={()=>app.nav('/review')}><Icon name="refresh" size={19}/></B>
     <span className="lg-dock-sep lg:hidden" aria-hidden="true"/>
@@ -3176,6 +3208,11 @@ function DemoBanner(){
 }
 function AppShell({ children }){
   const ref = useReveal();
+  // Each screen eases in when the route changes (260 ms, ease-out, from a few
+  // pixels below and nearly full size, never from nothing). Restarting the
+  // class avoids remounting the page, so no state or focus is lost.
+  const { route } = useApp();
+  useEffect(()=>{ const el=ref.current; if(!el) return; el.classList.remove('page-in'); void el.offsetWidth; el.classList.add('page-in'); },[route]);
   return <div className="min-h-screen flex">
     <a href="#main" className="skip-link">Skip to content</a>
     <Atmosphere/>
@@ -3999,7 +4036,7 @@ Object.assign(NAV_BY_ROUTE, {
   '/tests':{ to:'/tests', k:'Test Centre', icon:'gauge' },
   '/chats':{ to:'/chats', k:'Chat History', icon:'spark' },
   '/benchmarks':{ to:'/benchmarks', k:'Benchmarks', icon:'chart' },
-  '/recommendations':{ to:'/recommendations', k:'AI Recommendations', icon:'bulb' },
+  '/recommendations':{ to:'/recommendations', k:'Recommendations', icon:'bulb' },
   '/exchanges':{ to:'/exchanges', k:'How Markets Work', icon:'cap' },
   '/about':{ to:'/about', k:'About Lumera', icon:'info' },
   '/quiz':{ to:'/quiz', k:'Money Quiz', icon:'trophy' },
@@ -4489,8 +4526,8 @@ function Benchmarks(){
     <div className="grid lg:grid-cols-3 gap-4 items-start">
       <Card className="lg:col-span-2">
         <div className="flex items-center justify-between mb-4 flex-wrap gap-2"><Eyebrow>By category</Eyebrow>
-          <div className="flex gap-1 rounded-full bg-sand p-1">{['All','Essentials','Lifestyle','Obligations'].map(tt=>
-            <button key={tt} onClick={()=>{setTab(tt);setShowAll(false);}} className={cx('rounded-full px-3 py-1 text-xs font-medium transition', tab===tt?'bg-card shadow-soft text-charcoal':'text-muted')}>{tt}</button>)}</div></div>
+          <div className="flex gap-1 rounded-full bg-sand p-1 max-w-full overflow-x-auto no-scrollbar">{['All','Essentials','Lifestyle','Obligations'].map(tt=>
+            <button key={tt} onClick={()=>{setTab(tt);setShowAll(false);}} className={cx('shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition', tab===tt?'bg-card shadow-soft text-charcoal':'text-muted')}>{tt}</button>)}</div></div>
         <div className="space-y-4">
           {shownRows.map(r=><BenchmarkBar key={r.id} label={r.label} icon={r.icon} value={r.amount} lo={r.lo} hi={r.hi} status={r.status} fmt={fmt}/>)}
           {!rows.length && <div className="text-sm text-muted text-center py-8">Every category is inside its benchmark range. Excellent work.</div>}
@@ -4529,7 +4566,7 @@ function Recommendations(){
   // One compact row per action: priority, the action itself, the number behind
   // it. The reasoning sits one click away, so the list stays short.
   return <AppShell>
-    <PageHead eyebrow="AI recommendations" title="What to do next, and why."
+    <PageHead eyebrow="Your recommendations" title="What to do next, and why."
       desc="Short, ranked actions from your own numbers. Tap How for the steps."
       art={<QuestBoard insights={insights} fmt={fmt} onGo={app.nav}/>}/>
     {insights.length>0 && <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -4859,9 +4896,9 @@ function Dashboard(){
             <div className="rounded-2xl rounded-bl-sm bg-white/20 border border-white/30 px-3.5 py-2 text-sm font-medium">{greet}{app.profile.name?`, ${app.profile.name}`:''}! {hasData?(m.overall>=70?'You are on a roll. 🎉':'Let’s level up your money today. 🚀'):'Add your income and I’ll score you. ✨'}</div>
           </div>
           <h1 id="ws-title" className="font-display text-[2.3rem] sm:text-[3rem] leading-[1.02] mt-3" style={{color:'rgba(255,255,255,.82)',fontWeight:400}}>Your money, <span style={{color:'rgba(253,230,138,.85)'}}>today</span>.</h1>
-          <div className="flex items-center gap-5 mt-5">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-5 mt-5">
             <WsRing value={hasData?m.overall:0}/>
-            <div>
+            <div className="min-w-0">
               <div className="text-[10.5px] tracking-[.2em] uppercase font-bold text-white/85">Health score</div>
               <div className="text-lg font-semibold mt-1">{hasData?scoreLabel:'Add your income to get a score'}</div>
               <button onClick={()=>app.nav('/recommendations')} className="btn ws-btn px-3 py-1.5 text-xs mt-2">See how to raise it <Icon name="arrowR" size={12}/></button>
@@ -4910,9 +4947,9 @@ function Dashboard(){
         <div className="flex items-center justify-between mb-3"><Eyebrow>Income allocation</Eyebrow>
           <button onClick={()=>setAfter(a=>!a)} className="text-xs font-semibold text-goldd flex items-center gap-1.5 rounded-full bg-gold/10 px-3 py-1.5">
             <Icon name="refresh" size={13}/>{after?'After plan':'Today'}</button></div>
-        {(()=>{ const segs=allocSegs(after); const tot=sum(segs.map(s=>s.value))||1; const savedV=after?(m.savingsTotal+m.realistic):m.savingsTotal; return <div className="flex items-center gap-4">
+        {(()=>{ const segs=allocSegs(after); const tot=sum(segs.map(s=>s.value))||1; const savedV=after?(m.savingsTotal+m.realistic):m.savingsTotal; return <div className="flex flex-col min-[400px]:flex-row items-center gap-4">
           <Donut size={150} stroke={20} segments={segs} center={<div className="text-center"><div className="text-[10px] text-faint uppercase tracking-wider">Saved</div><div className="font-serif text-xl text-saged tnum">{round(savedV/tot*100)}%</div></div>}/>
-          <div className="flex-1 space-y-1.5">
+          <div className="flex-1 w-full min-w-0 space-y-1.5">
             {segs.map(s=><div key={s.label} className="flex items-center gap-2 text-sm">
               <span className="h-2.5 w-2.5 rounded-full" style={{background:s.color}}/>
               <span className="flex-1 text-charcoal/80">{s.label}</span>
@@ -4950,7 +4987,7 @@ function Dashboard(){
         <Icon name="arrowR" size={18} className="text-faint group-hover:translate-x-1 transition"/></Card>
       <Card onClick={()=>app.nav('/recommendations')} className="cursor-pointer group flex items-center gap-4">
         <span className="grid place-items-center h-12 w-12 rounded-xl bg-gold/15 text-goldd shrink-0"><Icon name="spark" size={22}/></span>
-        <div className="flex-1"><div className="font-serif text-lg text-charcoal">AI recommendations</div>
+        <div className="flex-1"><div className="font-serif text-lg text-charcoal">Your recommendations</div>
           <p className="text-sm text-muted">Prioritised, explained actions built from your own numbers.</p></div>
         <Icon name="arrowR" size={18} className="text-faint group-hover:translate-x-1 transition"/></Card>
     </div>
@@ -5160,7 +5197,7 @@ function FinancialTwin(){
     </div>;
   };
   return <AppShell>
-    <PageHead eyebrow="AI Financial Twin" title="Meet the version of you your money describes."
+    <PageHead eyebrow="Financial Twin" title="Meet the version of you your money describes."
       desc="A profile built from your own figures: your strengths, your blind spots, and your single best next move."
       art={<TwinCard m={m} a={a} tone={tone}/>}/>
 
@@ -5918,7 +5955,7 @@ function AIAssistant(){
   const send=(text)=>{ const t=(text||input).trim(); if(!t) return; setInput(''); setMsgs(x=>[...x,{role:'user',text:t}]); setTyping(true);
     setTimeout(()=>{ const r=botReply(t,m,fmt,app); setTyping(false); setMsgs(x=>[...x,{role:'bot',...r}]); }, 950+Math.random()*500); };
   return <AppShell>
-    <PageHead eyebrow="AI Financial Assistant" title="Ask your money anything."
+    <PageHead eyebrow="Lumi, your money assistant" title="Ask your money anything."
       desc="Answers built from your own figures, calm, clear, and always educational."/>
     <p className="-mt-3 mb-4 text-xs text-faint flex items-start gap-1.5"><Icon name="info" size={13} className="mt-0.5 shrink-0"/>How it works: Lumi answers using Lumera’s built-in money rules applied to the figures you entered. It is educational, not financial advice, and your questions are not sent to any outside AI service.</p>
     <Card className="!p-0 overflow-hidden flex flex-col" style={{height:'min(70vh,640px)'}}>
@@ -6511,7 +6548,7 @@ function Debt(){
           <label className="block"><span className="text-xs text-charcoal/85 mb-1 block">Debt name</span><input value={nd.name} onChange={e=>setNd(s=>({...s,name:e.target.value}))} placeholder="e.g. Visa card" className="w-full rounded-lg border border-line bg-card px-3 py-2 text-sm focus:border-gold focus:outline-none"/></label>
           <label className="block"><span className="text-xs text-charcoal/85 mb-1 block">Type</span><select value={nd.type} onChange={e=>setNd(s=>({...s,type:e.target.value}))} className="w-full rounded-lg border border-line bg-card px-3 py-2 text-sm focus:border-gold focus:outline-none">{['Credit card','Personal loan','Car loan','Student loan','Mortgage','Buy-now-pay-later','Other'].map(o=><option key={o}>{o}</option>)}</select></label>
           <NumberField id="balance" label="Balance" value={nd.balance} onChange={(k,v)=>setNd(s=>({...s,balance:v}))}/>
-          <label className="block"><span className="text-xs text-charcoal/85 mb-1 block flex items-center gap-1"><Term>APR</Term>, interest %</span><input type="number" value={nd.rate||''} onChange={e=>setNd(s=>({...s,rate:e.target.value}))} placeholder="e.g. 24.9" className="w-full rounded-lg border border-line bg-card px-3 py-2 text-sm tnum focus:border-gold focus:outline-none"/></label>
+          <label className="block"><span className="text-xs text-charcoal/85 mb-1 block flex items-center gap-1"><Term>APR</Term>, interest %</span><input type="number" inputMode="decimal" value={nd.rate||''} onChange={e=>setNd(s=>({...s,rate:e.target.value}))} placeholder="e.g. 24.9" className="w-full rounded-lg border border-line bg-card px-3 py-2 text-sm tnum focus:border-gold focus:outline-none"/></label>
           <NumberField id="min" label="Minimum payment" value={nd.min} onChange={(k,v)=>setNd(s=>({...s,min:v}))}/>
           <label className="block"><span className="text-xs text-charcoal/85 mb-1 block">Due date (optional)</span><input type="date" value={nd.due} onChange={e=>setNd(s=>({...s,due:e.target.value}))} className="w-full rounded-lg border border-line bg-card px-3 py-2 text-sm focus:border-gold focus:outline-none"/></label>
           <div className="sm:col-span-2 flex gap-2"><Btn variant="gold" onClick={addDebt}>Add debt</Btn><Btn variant="ghost" onClick={()=>setShowAdd(false)}>Cancel</Btn></div>
@@ -6960,7 +6997,7 @@ function Settings(){
             <label className="block"><span className="text-sm text-charcoal/85 mb-1.5 block">Name</span><input value={app.profile.name} onChange={e=>app.updateProfile({name:e.target.value})} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none"/></label>
             <label className="block"><span className="text-sm text-charcoal/85 mb-1.5 block">City <span className="text-faint">(optional)</span></span><input name="city" autoComplete="address-level2" value={app.profile.city||''} onChange={e=>app.updateProfile({city:e.target.value})} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none"/></label>
             <label className="block"><span className="text-sm text-charcoal/85 mb-1.5 block">Age range</span><select value={app.profile.ageBracket} onChange={e=>app.updateProfile({ageBracket:e.target.value})} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none">{['Under 16','16-17','18-24','25-27','28-34','35-44','45-54','55+'].map(o=><option key={o}>{o}</option>)}</select></label>
-            <label className="block"><span className="text-sm text-charcoal/85 mb-1.5 block">Household size</span><input type="number" value={app.profile.householdSize} onChange={e=>app.updateProfile({householdSize:Number(e.target.value)})} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none tnum"/></label>
+            <label className="block"><span className="text-sm text-charcoal/85 mb-1.5 block">Household size</span><input type="number" inputMode="decimal" value={app.profile.householdSize} onChange={e=>app.updateProfile({householdSize:Number(e.target.value)})} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none tnum"/></label>
           </div>
         </Card>
 
@@ -11391,7 +11428,7 @@ function ForgeUniversity(){
   const total=(tuition+living)*years; const borrow=Math.max(0,total-scholar*years);
   const r=0.06/12, m=20*12; const monthly=borrow>0?(borrow*r)/(1-Math.pow(1+r,-m)):0;
   const Num=(label,val,set)=><div><label className="text-sm text-charcoal/85 mb-1.5 block">{label}</label>
-    <input type="number" value={val} onChange={e=>set(Math.max(0,+e.target.value||0))} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none"/></div>;
+    <input type="number" inputMode="decimal" value={val} onChange={e=>set(Math.max(0,+e.target.value||0))} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none"/></div>;
   return <AppShell>
     <PageHead eyebrow="Forge · University planner" title="Know the real cost, before you sign." desc="Estimate total cost of study, what you’d borrow, and a rough monthly repayment. Educational only, real loan terms vary by country." />
     <div className="grid lg:grid-cols-2 gap-4">
@@ -11427,7 +11464,7 @@ function ForgeCareer(){
     <PageHead eyebrow="Forge · Career coach" title="Grow what you earn." desc="Roadmaps and scripts to level up your career, plus a quick raise calculator." />
     <Card className="mb-4"><Eyebrow className="mb-3">Raise calculator</Eyebrow>
       <div className="grid sm:grid-cols-3 gap-4 items-end">
-        <div><label className="text-sm text-charcoal/85 mb-1.5 block">Current salary</label><input type="number" value={salary} onChange={e=>setSalary(Math.max(0,+e.target.value||0))} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none"/></div>
+        <div><label className="text-sm text-charcoal/85 mb-1.5 block">Current salary</label><input type="number" inputMode="decimal" value={salary} onChange={e=>setSalary(Math.max(0,+e.target.value||0))} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none"/></div>
         <div><label className="text-sm text-charcoal/85 mb-1.5 block">Target uplift: <b style={{color:'#EF4444'}}>{uplift}%</b></label><input type="range" min="0" max="40" value={uplift} onChange={e=>setUplift(+e.target.value)} className="lux w-full" style={{'--p':(uplift/40*100)+'%'}}/></div>
         <Card hover={false} className="!p-4"><div className="text-xs text-muted">Target salary</div><div className="font-serif text-2xl tnum" style={{color:'#EF4444'}}>{fmt.money(target)}</div><div className="text-xs text-faint">+{fmt.money(target-salary)}/yr</div></Card>
       </div>
@@ -11833,7 +11870,7 @@ function DemoCommunity(){
       <div className="space-y-4 min-w-0">
         <div className="rounded-2xl p-3.5 flex items-center gap-3" style={{background:'rgba(255,255,255,.06)',boxShadow:'inset 0 0 0 1px rgba(255,255,255,.1)'}}>
           <Avatar name="You" size={40}/>
-          <div className="flex-1 rounded-full px-4 py-2.5 text-sm text-faint" style={{background:'rgba(255,255,255,.06)'}}>Share an update… (needs an account)</div>
+          <div className="flex-1 min-w-0 truncate rounded-full px-4 py-2.5 text-sm text-faint" style={{background:'rgba(255,255,255,.06)'}}>Share an update…<span className="hidden min-[400px]:inline"> (needs an account)</span></div>
           <Btn variant="gold" to="/signup">Join</Btn></div>
         {topic && <div className="flex items-center gap-2 text-sm"><span className="text-muted">Showing</span><span className="font-bold" style={{color:avatarHue(topic)}}>#{topic}</span><button onClick={()=>setTopic('')} className="text-xs text-faint underline">clear</button></div>}
         {(()=>{ const list=DEMO_POSTS.map((p,i)=>({p,i})).filter(({p})=>!topic||(p.tag+' '+p.text).toLowerCase().includes(topic.toLowerCase().replace('firstjob','first')));
@@ -12182,8 +12219,8 @@ function FeedbackButton(){
     catch(x){ setErr(x.message); } finally{ setBusy(false); } };
   const KINDS=[['bug','Something’s broken','#F43F5E'],['idea','An idea','#F59E0B'],['opinion','My opinion','#8B5CF6']];
   return <>
-    <button onClick={()=>setOpen(true)} className="fixed right-0 top-1/2 z-[120] -translate-y-1/2 rounded-l-xl px-2 py-3 text-[11px] font-bold tracking-wider text-white shadow-lg"
-      style={{writingMode:'vertical-rl', transform:'translateY(-50%) rotate(180deg)', background:'linear-gradient(180deg,#7C3AED,#DB2777)'}} aria-haspopup="dialog">Feedback</button>
+    <button onClick={()=>setOpen(true)} className="fb-tab fixed right-0 top-1/2 z-[120] -translate-y-1/2 rounded-l-xl px-2 py-3 text-[11px] font-bold tracking-wider text-white shadow-lg"
+      style={{background:'linear-gradient(180deg,#7C3AED,#DB2777)'}} aria-haspopup="dialog" aria-label="Send feedback"><span className="fb-word">Feedback</span><span className="fb-icon" aria-hidden="true">?</span></button>
     {open && <div className="fixed inset-0 z-[160] grid place-items-center p-4" role="dialog" aria-modal="true" aria-labelledby="fb-title">
       <div className="absolute inset-0 bg-black/55" onClick={close}/>
       <div className="relative w-full max-w-md lux-card !p-6 anim-scaleIn">

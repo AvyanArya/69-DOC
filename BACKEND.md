@@ -48,8 +48,8 @@ npm start                      # http://127.0.0.1:8787
 
 In development the server creates `data/lumera.db` and a development
 encryption key at `data/.dev-encryption-key`. Both are git-ignored. To make
-yourself an admin locally: `ADMIN_EMAILS=you@example.com npm start`, sign up
-with that email, and open `/admin-portal.html`.
+yourself an admin locally: `npm start`, sign up, run
+`node scripts/make-admin.js you@example.com`, and open `/admin-portal.html`.
 
 To use a settings file: copy `.env.example` to `.env` and run
 `node --env-file=.env server/index.js`. Never commit `.env`.
@@ -68,7 +68,7 @@ To use a settings file: copy `.env.example` to `.env` and run
 | `DATA_DIR` | `data` | Folder for `lumera.db` and backups. Must be on a persistent disk. |
 | `PUBLIC_URL` | none | The site's address, e.g. `https://lumera.example`. Used to build links in emails (never the request's `Host` header). |
 | `DATA_ENCRYPTION_KEY` | none | **Required with `NODE_ENV=production`.** 32 bytes as 64 hex characters or base64. Encrypts every member's saved figures. See section 4. |
-| `ADMIN_EMAILS` | none | Comma-separated emails that get the admin role when they sign up or log in. |
+| `ADMIN_EMAILS` | none | **Retired and ignored.** An email address never grants admin (whoever signed up first with it would take over). Use `scripts/make-admin.js`. |
 | `SESSION_TTL_DAYS` | `30` | How long a sign-in lasts. |
 | `COOKIE_SECURE` | `true` in production | The cookie's `Secure` flag, plus HSTS. Keep on whenever the site is reached over HTTPS, including behind a proxy. |
 | `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For` (the right-most entry, the one your proxy adds). Turn on **only** behind a proxy, as on Render, Fly or a load balancer. |
@@ -99,8 +99,8 @@ Store it in your host's secret manager as `DATA_ENCRYPTION_KEY`.
 
 There are two ways to give someone the admin role:
 
-1. Put their email in `ADMIN_EMAILS`. They become an admin the next time
-   they sign up or log in. Use this for the first admin.
+1. On the server, after they have signed up: `node scripts/make-admin.js their@email`
+   (`--revoke` to undo). Use this for the first admin.
 2. In the admin portal, go to **Accounts** and choose **Make admin**.
 
 Admins cannot remove their own admin role or disable their own account.

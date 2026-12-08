@@ -108,6 +108,25 @@ img, video { display: block; max-width: 100%; }
     backdrop-filter: blur(10px);
 }
 .motion-toggle:hover { background: rgba(8,6,16,.95); color: hsl(var(--foreground)); }
+/* Page-to-page: the browser cross-fades between pages (View Transitions; a
+   plain navigation where unsupported). Short and ease-out, per DESIGN.md. */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: 160ms cubic-bezier(.4,0,1,1) both vtOut; }
+::view-transition-new(root) { animation: 260ms cubic-bezier(.22,1,.36,1) both vtIn; }
+@keyframes vtOut { to { opacity: 0; } }
+@keyframes vtIn { from { opacity: 0; transform: translateY(8px); } }
+/* The single-file build swaps routes in place: same feel. */
+@keyframes routeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.route.route-in { animation: routeIn 260ms cubic-bezier(.22,1,.36,1) both; }
+a, button, summary, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.btn-solid:active, .hero-secondary:active, .fx-btn:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+    .route.route-in { animation: none; }
+}
+/* On small phones the bottom of the hero holds the world chips; keep the
+   control clear of them, top right under the header. */
+@media (max-width: 1024px) { .motion-toggle { bottom: auto; top: 5.4rem; right: .75rem; } }
 html[data-motion="off"] .marquee-track { animation-play-state: paused; }
 html[data-motion="off"] .atmo .aurora, html[data-motion="off"] .atmo .grain { animation: none; }
 
@@ -1547,12 +1566,12 @@ a.lg-panel:hover, .lg-panel.lift:hover {
     ];
 
     const FEATURES = [
-        ['AI Financial Twin',      'A profile of your money personality: your strengths, blind spots and biggest leak.', 'app.html#/twin'],
+        ['Financial Twin',      'A profile of your money personality: your strengths, blind spots and biggest leak.', 'app.html#/twin'],
         ['Wealth Simulator',       'Drag a few habits and watch your 10-year future recalculate in real time.',  'app.html#/simulator'],
         ['Benchmark Dashboard',    'See every category against realistic ranges for your region and income.',    'app.html#/dashboard'],
         ['Investment Guidance',    'Educational pathways from emergency fund to diversified portfolio.',         'app.html#/invest'],
         ['Market Intelligence',    'Indices, sectors and stock insights, explained for humans.',                 'app.html#/market'],
-        ['AI Assistant',           'Ask anything about your money and get calm, contextual answers.',            'app.html#/assistant'],
+        ['Lumi, your money assistant',           'Ask anything about your money and get calm, contextual answers.',            'app.html#/assistant'],
         ['Subscription Detector',  'Surface the quiet recurring spend draining your account.',                   'app.html#/subscriptions'],
         ['Emergency Fund',         'Know your true safety number and the fastest way to reach it.',              'app.html#/emergency']
     ];
@@ -1560,7 +1579,7 @@ a.lg-panel:hover, .lg-panel.lift:hover {
     const STEPS = [
         ['01', 'Track one month',  'Spend 30 days noticing where money actually goes. No spreadsheets, no judgement.'],
         ['02', 'Enter & compare',  'Input income and spending. Lumera benchmarks you against real ranges for people like you.'],
-        ['03', 'Get your plan',    'Receive AI insights, a health score, and a 30-day action plan you can actually follow.']
+        ['03', 'Get your plan',    'Receive personalised insights, a health score, and a 30-day action plan you can actually follow.']
     ];
 
     const TRUST = [

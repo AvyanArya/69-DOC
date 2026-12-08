@@ -62,7 +62,9 @@ security details are in [BACKEND.md](BACKEND.md).
 2. Items 1 to 9 are done.
 3. Production: push the `production` branch, deploy, add the domain,
    confirm `https://<domain>/api/health` says `"env":"production"`.
-4. Sign up as the first admin (`ADMIN_EMAILS`), check the admin overview
+4. Sign up, then make yourself admin on the server with
+   `node scripts/make-admin.js <your email>` (Render: the service's **Shell** tab).
+   Check the admin overview
    shows *Email on*, and publish at least one product update.
 5. From a phone and a laptop (Chrome, Safari, Firefox): sign up, complete
    the questionnaire, reload, log out, use *Forgot password*, log back in.

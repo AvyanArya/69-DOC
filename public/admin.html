@@ -175,6 +175,10 @@
     background:var(--lg-glass-strong); border:1px solid var(--lg-edge); box-shadow:var(--lg-rim), var(--lg-depth-2); backdrop-filter:var(--lg-blur); -webkit-backdrop-filter:var(--lg-blur); max-width:calc(100vw - 32px); }
   .toast.bad{ color:var(--berry); }
   @media (prefers-reduced-motion:reduce){ *{ animation:none !important; transition:none !important; } }
+@keyframes tabIn{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+#content.tab-in{ animation:tabIn .22s cubic-bezier(.22,1,.36,1) both; }
+button:active{ transform:scale(.97); }
+@media (prefers-reduced-motion: reduce){ #content.tab-in{ animation:none; } button:active{ transform:none; } }
 </style>
 </head>
 <body>
@@ -416,6 +420,8 @@ function donut(obj, colors){
    Render router
    ============================================================ */
 function render(){
+  // Each tab eases in (220 ms, ease-out); off under reduced motion via CSS.
+  C.classList.remove('tab-in'); void C.offsetWidth; C.classList.add('tab-in');
   if(!ACTIVE_TAB) return;
   ({ dashboard:renderDashboard, insights:renderInsights, usage:renderUsage, updates:renderUpdates, news:renderNews,
      offers:renderOffers, feedback:renderFeedback, features:renderFeatures, trends:renderTrends, market:renderMarket,

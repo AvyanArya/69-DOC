@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Privacy Policy | Lumera</title>
-<meta name="description" content="What Lumera does with information about you. Everything you enter stays in your browser.">
+<meta name="description" content="What Lumera does with information about you: what is stored, where, why, and how to export or delete it.">
 <link rel="icon" type="image/png" href="assets/brand/favicon-64.png">
 <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png">
 <meta name="theme-color" content="#0E0D14">
@@ -108,6 +108,25 @@ img, video { display: block; max-width: 100%; }
     backdrop-filter: blur(10px);
 }
 .motion-toggle:hover { background: rgba(8,6,16,.95); color: hsl(var(--foreground)); }
+/* Page-to-page: the browser cross-fades between pages (View Transitions; a
+   plain navigation where unsupported). Short and ease-out, per DESIGN.md. */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: 160ms cubic-bezier(.4,0,1,1) both vtOut; }
+::view-transition-new(root) { animation: 260ms cubic-bezier(.22,1,.36,1) both vtIn; }
+@keyframes vtOut { to { opacity: 0; } }
+@keyframes vtIn { from { opacity: 0; transform: translateY(8px); } }
+/* The single-file build swaps routes in place: same feel. */
+@keyframes routeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.route.route-in { animation: routeIn 260ms cubic-bezier(.22,1,.36,1) both; }
+a, button, summary, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.btn-solid:active, .hero-secondary:active, .fx-btn:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+    .route.route-in { animation: none; }
+}
+/* On small phones the bottom of the hero holds the world chips; keep the
+   control clear of them, top right under the header. */
+@media (max-width: 1024px) { .motion-toggle { bottom: auto; top: 5.4rem; right: .75rem; } }
 html[data-motion="off"] .marquee-track { animation-play-state: paused; }
 html[data-motion="off"] .atmo .aurora, html[data-motion="off"] .atmo .grain { animation: none; }
 
@@ -1150,6 +1169,7 @@ body {
 @keyframes heroFloat { 50% { transform: translateY(-12px); } }
 @media (prefers-reduced-motion: reduce) { .hero-mascot { animation: none; } }
 @media (max-width: 760px) { .page-hero.has-art { grid-template-columns: 1fr; gap: 1rem; } .hero-mascot { width: 170px; } }
+@media (max-width: 420px) { .hero-mascot { width: 118px; } }
 /* Cards float when you point at them. */
 .rest .panel { transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s ease, border-color .3s ease; }
 .rest .panel:hover { transform: translateY(-8px); box-shadow: 0 26px 50px -24px color-mix(in srgb, var(--accent-b) 80%, transparent); border-color: color-mix(in srgb, var(--accent-b) 65%, transparent); }
@@ -1677,7 +1697,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
         
         <div class="hero-text">
         <h1 class="page-title">Privacy <span class="grad">Policy</span></h1>
-        <p class="page-lede">Everything you type into Lumera stays in your own browser. We have no server that stores it, cannot read it, and could not hand it over if asked. Here is the whole picture.</p>
+        <p class="page-lede">Your account and figures are stored on our servers, with your figures encrypted, so they follow you between devices. We never sell them or use them for advertising. Here is the whole picture.</p>
         <div class="page-actions"><a class="hero-secondary liquid-glass" style="padding:1rem 1.9rem" href="cookies.html">Cookies & storage</a><a class="hero-secondary liquid-glass" style="padding:1rem 1.9rem" href="terms.html">Terms</a></div>
         </div>
     </div>

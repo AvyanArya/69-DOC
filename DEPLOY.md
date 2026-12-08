@@ -42,15 +42,15 @@ the Starter plan, about US$7 a month), and this GitHub repository.
    - `SITE_PASSWORD`: the password you will give the team.
    - `DATA_ENCRYPTION_KEY`: run `openssl rand -hex 32`; save it in your
      password manager **now**.
-   - `ADMIN_EMAILS`: your email (comma-separate several).
    - `PUBLIC_URL`: the service URL Render shows, e.g.
      `https://lumera-staging.onrender.com`.
    - `SUPPORT_EMAIL`: where locked-out people should write.
    - `RESEND_API_KEY`, `MAIL_FROM`: leave empty for now, or see section 4.
 4. Wait for the deploy, then open `https://…/api/health` (no password
    needed). It should say `"ok":true` and `"env":"staging"`.
-5. Open the site, enter any username and the site password, sign up with
-   your `ADMIN_EMAILS` address, and open `/admin-portal.html`. The overview
+5. Open the site, enter any username and the site password, sign up, then in
+   Render's **Shell** tab run `node scripts/make-admin.js <your email>` and open
+   `/admin-portal.html`. The overview
    shows the environment, whether email is on, and the site password.
 
 **Share with the team**: send the URL and the site password separately
@@ -65,8 +65,8 @@ To revoke access, change `SITE_PASSWORD` in Render (the service restarts).
 
 1. Create the `production` branch from the commit you want to launch:
    `git push origin <commit>:refs/heads/production`.
-2. In Render, set the production secrets (a new `DATA_ENCRYPTION_KEY`, your
-   `ADMIN_EMAILS`, `PUBLIC_URL`, email settings).
+2. In Render, set the production secrets (a new `DATA_ENCRYPTION_KEY`,
+   `PUBLIC_URL`, email settings); after signing up, run `scripts/make-admin.js` in the Shell.
 3. Press **Manual Deploy** on `lumera-production`.
 4. Add your domain (section 3), then run the checks in LAUNCH.md.
 
