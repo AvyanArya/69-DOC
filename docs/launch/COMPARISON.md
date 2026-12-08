@@ -28,7 +28,15 @@
 - **Buttons:** async actions can't be submitted twice; a busy state shows.
 - **Phones:** money fields bring up the decimal keypad; the staging Feedback
   tab no longer covers content on narrow screens.
-- **Every screen size:** checked at 13 sizes (see below).
+- **Every screen size:** checked at 13 sizes (see below); fixed 320 px
+  overflows, the demo badge under the dock, the Feedback tab over content, the
+  hero motion button over the world chips, and oversized mascots on phones.
+- **Wrong "Coming soon":** Features, How it works and Pricing no longer carry
+  the "Coming soon · not out yet" banner meant for the four worlds.
+- **Motion:** smooth page transitions in the app (260 ms), portal tabs (220 ms)
+  and website (View Transitions); popups 600 ms → 240 ms; press scale .97; no
+  sticky hover lifts on touch; 16 px inputs on phones (no iPhone zoom); all
+  off under reduced motion. Rules from the Instagram learnings are in DESIGN.md.
 - **Docs:** DESIGN.md, technical docs, security audit, launch checklist, tool
   inventory, UI review, all under `docs/launch/`.
 
@@ -48,7 +56,17 @@ All in-repo scripts; no new runtime dependencies.
 
 ## Responsive results
 
-RESPONSIVE_RESULTS
+`node scripts/qa/responsive.js` loads 15 website pages, 53 app screens (demo
+account) and 12 admin tabs at 13 sizes: 320×640, 390×844, 430×932 phones;
+500×900 and 720×900 split-screen windows; 768×1024 and 820×1180 iPads
+portrait; 1024×768 iPad landscape; 1280×600 short laptop; 1366×768, 1440×900,
+1920×1080 and 2560×1080. It flags sideways scrolling and anything that spills
+off-screen.
+
+| Run | Checks | Problems |
+|---|---|---|
+| First run (before fixes) | 1,040 | 2 overflows at 320 px (dashboard, benchmarks), plus visual issues found in screenshots (top bar, demo badge, Feedback tab, hero motion button, mascot size, wrong "Coming soon" banner) |
+| After fixes | 1,040 | **0** |
 
 ## Tests (all run on this branch)
 
