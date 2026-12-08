@@ -237,6 +237,7 @@ test('feedback: validated, rate limited, readable only by admins', async () => {
   r = await client()('POST', '/api/feedback', { kind: 'idea', message: 'Anonymous idea from a teammate' });
   assert.equal(r.status, 201);
   const admin = await member('Admin', 'admin@example.com');
+  require('../db').setRole(handler.db, 'admin@example.com', 'admin');
   r = await admin('GET', '/api/admin/feedback');
   assert.equal(r.status, 200);
   const item = r.data.feedback.find((f) => f.page === '/goals');

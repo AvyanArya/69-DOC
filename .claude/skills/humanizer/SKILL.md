@@ -18,6 +18,14 @@ Vocabulary: delve, tapestry, testament, pivotal, crucial, vibrant, intricate, mu
 landscape, realm, showcase, underscore, foster, leverage, robust, seamless, elevate, navigate
 (figurative), "in today's fast-paced world", "it's worth noting", "plays a vital role".
 
+Newer tells: "This matters." / "Why X matters", quietly, genuinely, dependable, steady,
+thoughtful, meaningful, modest, polished, crowded, manageable, signals (as a verb),
+reflects broader…, "well beyond", "build trust", "at its core", "often called",
+"no single…", "in plain terms", "a real difference", "the good news is", "just as
+important", "rather than simply", "especially valuable", "adds another layer", "more
+than X, it's Y", "looking ahead", "what comes next", "the result is". One on its own is
+fine; several in a piece is the tell.
+
 Structures:
 - Puffery and significance claims: "stands as a testament to", "marks a pivotal moment".
 - Negative parallelism: "It's not just X, it's Y." / "Not X, but Y."

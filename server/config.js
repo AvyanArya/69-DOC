@@ -40,7 +40,8 @@ module.exports = {
   // Read the client address from X-Forwarded-For (only behind a proxy you run).
   TRUST_PROXY: flag(env.TRUST_PROXY, false),
 
-  // Accounts with these emails are made admins when they sign up or log in.
+  // Retired: an email address no longer grants admin (anyone could sign up
+  // with it first). Read only so the server can warn that it is ignored.
   ADMIN_EMAILS: list(env.ADMIN_EMAILS).map((e) => e.toLowerCase()),
 
   // Company logos. Every key is optional; without them the free icon

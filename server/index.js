@@ -6,7 +6,9 @@ const config = require('./config');
 const { createApp, VERSION } = require('./app');
 
 const handler = createApp(config);
-const server = http.createServer(handler);
+// Check for stalled connections every 5 s (Node's default is 30 s), so a
+// client that never finishes its headers is cut off near headersTimeout.
+const server = http.createServer({ connectionsCheckingInterval: 5000 }, handler);
 server.headersTimeout = 15000;
 server.requestTimeout = 30000;
 server.keepAliveTimeout = 65000;   // longer than a typical load balancer's idle timeout
@@ -14,7 +16,7 @@ server.keepAliveTimeout = 65000;   // longer than a typical load balancer's idle
 server.listen(config.PORT, config.HOST, () => {
   console.log(`[lumera] v${VERSION} ${config.APP_ENV} listening on http://${config.HOST}:${config.PORT} (NODE_ENV=${config.NODE_ENV})`);
   const warn = (m) => console.warn('[lumera] ' + m);
-  if (!config.ADMIN_EMAILS.length) warn('ADMIN_EMAILS is empty; nobody can open the admin portal yet.');
+  if (config.ADMIN_EMAILS.length) warn('ADMIN_EMAILS is ignored: admin is granted only with `node scripts/make-admin.js <email>` on the server.');
   if (!(config.RESEND_API_KEY && config.MAIL_FROM && config.PUBLIC_URL)) warn('Email is not configured (RESEND_API_KEY, MAIL_FROM, PUBLIC_URL); password reset emails are off.');
   if (config.isProd && !config.COOKIE_SECURE) warn('COOKIE_SECURE is off in production; sign-in cookies would travel over plain HTTP.');
   if (config.APP_ENV === 'staging' && !config.SITE_PASSWORD) warn('Staging without SITE_PASSWORD: anyone with the link can open it.');

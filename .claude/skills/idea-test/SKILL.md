@@ -1,6 +1,6 @@
 ---
 name: idea-test
-description: Pressure-test a business or product idea on a panel of ~100 simulated customers (each with a budget, habits and reasons to say no), then report who would buy, who would pass, why, and at what price - followed by a plan to check it with real people. Use when the user wants to validate a business idea, side hustle, product, pricing or target customer before spending money.
+description: Test a business or product idea on ~100 simulated customers, report who'd buy, why not and at what price, then plan a real-world test. Use to validate an idea, side hustle, pricing or target customer before spending money.
 ---
 
 # Idea test: a simulated customer panel
@@ -14,6 +14,17 @@ ones. Say this in the report, and always end with a real-world test.
 One paragraph: what it is, who it's for, price, how it's bought (one-off, subscription),
 and the closest alternatives a buyer already has. Start from `marketing/product.md` if it
 exists, and ask only for what's missing.
+
+## 1b. Mine real complaints first (when competitors exist)
+
+Before simulating anyone, read what real users already say about the alternatives:
+- Collect complaints from app-store reviews (1–3 stars), G2/Trustpilot, Reddit and forums,
+  by reading or official exports; respect each site's terms, no mass scraping.
+- Cluster them; the **top three pain points** are the wedge. Feed them into the personas'
+  objections and the pitch.
+- If the plan is "a better version of X", list X's features and score the plan against
+  each (**parity scoring**), and build **what it does, never what it owns**: no copying
+  its code, logo, copy, screenshots or name (clean-room). Run `ship-legal` before launch.
 
 ## 2. Build the panel (100 personas)
 

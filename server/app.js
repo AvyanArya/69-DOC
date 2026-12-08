@@ -271,7 +271,7 @@ function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
       }
     } catch (err) {
       if (err instanceof HttpError) {
-        send(res, err.status, { error: err.message, code: err.code });
+        send(res, err.status, { error: err.message, code: err.code }, err.close ? { Connection: 'close' } : {});
       } else {
         // The detail goes to the log; the client only gets the request id.
         log.error(`[lumera] ${rid} ${req.method} ${ctx.url.pathname}`, err);

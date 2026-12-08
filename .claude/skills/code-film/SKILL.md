@@ -1,11 +1,16 @@
 ---
 name: code-film
-description: Make short animated explainers or film-style clips entirely in code (three.js, canvas, SVG, CSS) in a chosen visual style, with no video model. Use when asked to animate a concept, make an explainer, a "what if" scene, a trailer, or a clip in a named style (pixel art, claymation, chalkboard, VHS, etc.).
+description: Animated explainers and short reels made entirely in code (three.js, canvas, SVG), in a chosen style, with script, voiceover and captions. Use for explainers, reels, trailers or clips in a named style.
 ---
 
 # Code film
 
 Every frame is written in code. Pick a style, write the beats, render deterministically.
+
+**For motion graphics, loops, product animations, 3D scenes, sound or editing the user's
+own clips, read `reference/motion-brief.md` first**: the fixed brief, scene lines, style
+commands, the headless render pipeline with self-review, 3D in passes, the sound pass, and
+voice-cloning rules.
 
 ## Process
 
@@ -13,6 +18,10 @@ Every frame is written in code. Pick a style, write the beats, render determinis
 2. **Beats**: 4–8 shots, each one sentence of narration and one visual idea. Hook in the
    first 2 s.
 3. **Engine**: three.js for 3D, canvas 2D for illustrative styles, SVG/CSS for type-led.
+   For editing real footage or composing video from HTML/React scenes, an HTML-to-video
+   framework such as HyperFrames or Remotion, or a local AI video editor such as
+   OpenChatCut (multitrack timeline, captions), works well if the user installs one; ffmpeg
+   handles cuts, captions and audio otherwise.
    Drive everything from a single `t` (seconds) so any frame is reproducible.
 4. **Render**: play in the browser; for files, step `t` frame by frame, capture with
    Playwright screenshots or `canvas.captureStream()` + MediaRecorder, encode with ffmpeg.
@@ -44,6 +53,38 @@ Input: one line ("why IKEA makes you walk through the whole store") and a style.
 Keep a record of which hooks and pacing perform on the user's account, and reuse what works.
 Results vary; don't promise views.
 
+## Product promo from a brief
+
+Inputs: the product brief (or `marketing/product.md`), brand colours and fonts, and
+ideally **the user's own voice recording** (more convincing than TTS).
+- Transcribe the recording with word-level timestamps (ElevenLabs speech-to-text returns
+  `words` with `start`/`end`) and drive every title, product shot and highlight from them:
+  a feature's title lands on the word that names it.
+- Structure (30–60 s): hook (the problem) → product reveal → 3 features, each with a real
+  screen recording or UI rendered in code → proof (a real number or quote, see `unslop`) →
+  call to action with the URL.
+- Restyle the chosen style to the brand palette; captions in the brand font.
+- **Edit by timestamp**: when the user says "0:12 feels off", re-render just that beat,
+  keep everything else, and show a before/after of that moment.
+
+## Exploded-view teardown from one image
+
+Input: a picture of an object (a product, gadget, robot, the user's own design).
+1. **Break it into parts**: list the visible parts and the likely hidden ones (shell,
+   frame, gears, battery, screen), each with shape, material, colour and position.
+2. **Build every part in code** (three.js primitives, extrusions, lathes; PBR materials),
+   grouped in a hierarchy so each part can move on its own.
+3. **Check against the picture**: render at the picture's angle, compare side by side
+   (and pixel-diff as in `ui-craft`), fix silhouette, proportions and colour; repeat.
+4. **Get a still approved** by the user before animating.
+5. **Animate the teardown**: parts lift off along their own axis in order (outer shell
+   first), with a short stagger and ease-out, hold, then reassemble in reverse; slow
+   camera orbit; labels optional.
+6. **Sound**: a click or whoosh per part, timed to its motion (ElevenLabs sound effects
+   or a licensed library), quiet ambient bed.
+Use the user's own images or ones they have rights to; for real products, it's a
+fan/explainer piece, not the brand's official asset.
+
 ## Style recipes
 
 | Style | How to get it |
@@ -73,5 +114,9 @@ Results vary; don't promise views.
 | Satellite briefing | Top-down map, HUD overlays, monospace labels, grid ticks |
 | Bauhaus / Art Deco / neo-brutalism | Primary geometric shapes; gold geometric ornament; raw thick borders and flat loud colour |
 | Realistic | PBR materials, HDRI lighting, shadows, motion blur |
+| News-explainer collage (the style popularised by Vox) | Paper and archival textures, cut-out photos with drop shadows, documents with marker highlights, maps with animated routes, bold sans titles, slow parallax push-ins; no news brand's logo or name |
+| Painted / drawn in code | Procedural brush strokes (noise-displaced paths drawn on over time), canvas layering, paper grain; no image-generation credits needed |
+| Cinematic opener | Real camera language in 3D: dolly-in, crane, rack focus (depth-of-field), parallax layers, light sweep over the title, a 3–5 s hold on the logo |
 
-Mix with care: one style per film, applied consistently to every shot.
+Mix with care: one style per film, applied consistently to every shot. Vary the style between
+videos, so a channel doesn't look like every other AI video.

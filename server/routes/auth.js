@@ -18,11 +18,9 @@ function register(router, { db, config, limit, mailer, log }) {
     db.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
       .run(tokenId(token), user.id, now, now + ttlMs);
     db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, user.id);
-    // Promote listed admins on every sign-in, so ADMIN_EMAILS can be set later.
-    if (config.ADMIN_EMAILS.includes(user.email.toLowerCase()) && user.role !== 'admin') {
-      db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(user.id);
-      user.role = 'admin';
-    }
+    // Admin is never granted from an email address: there is no email
+    // verification, so whoever signed up first with a listed address would
+    // become admin. Admins are made on the server: node scripts/make-admin.js.
     ctx.res.setHeader('Set-Cookie', cookie(COOKIE, token, { maxAge: ttlMs / 1000, secure: config.COOKIE_SECURE }));
   }
 
@@ -44,11 +42,23 @@ function register(router, { db, config, limit, mailer, log }) {
     const password = newPassword(b.password);
     if (b.consent !== true) fail(400, 'Please confirm you have read the terms and privacy policy.');
     if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
+      // Saying an address is taken lets someone test whether a person uses
+      // Lumera. Until sign-up confirms the address by email (see LAUNCH.md),
+      // keep that answer rare: a few per network per hour, then a generic 429.
+      if (!limit('exists-h:' + ctx.ip, 5, 3600e3)) fail(429, 'Too many attempts. Please wait a few minutes and try again.');
       fail(409, 'An account with that email already exists. Log in instead.', 'exists');
     }
-    const role = config.ADMIN_EMAILS.includes(email) ? 'admin' : 'user';
-    const r = db.prepare('INSERT INTO users (email, name, password_hash, role, created_at) VALUES (?, ?, ?, ?, ?)')
-      .run(email, name, hashPassword(password), role, Date.now());
+    const hash = await hashPassword(password);
+    let r;
+    try {
+      r = db.prepare("INSERT INTO users (email, name, password_hash, role, created_at) VALUES (?, ?, ?, 'user', ?)")
+        .run(email, name, hash, Date.now());
+    } catch (err) {
+      // Two sign-ups for one address at once (a double tap): the second loses
+      // the race at the UNIQUE index and gets the normal answer, not a 500.
+      if (/UNIQUE constraint failed: users\.email/.test(String(err.message))) fail(409, 'An account with that email already exists. Log in instead.', 'exists');
+      throw err;
+    }
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(r.lastInsertRowid);
     startSession(ctx, user);
     send(ctx.res, 201, { user: userView(user) });
@@ -60,7 +70,7 @@ function register(router, { db, config, limit, mailer, log }) {
     guard(ctx, 'login', email);
     const password = typeof b.password === 'string' ? b.password.slice(0, 200) : '';
     const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
-    const ok = verifyPassword(password, user ? user.password_hash : DUMMY_HASH);
+    const ok = await verifyPassword(password, user ? user.password_hash : DUMMY_HASH);
     if (!user || !ok) fail(401, 'That email and password do not match an account.');
     if (user.status !== 'active') fail(403, 'This account has been disabled. Contact support.');
     startSession(ctx, user);
@@ -107,7 +117,7 @@ function register(router, { db, config, limit, mailer, log }) {
     const password = newPassword(b.password);
     const row = db.prepare('SELECT * FROM password_resets WHERE id = ?').get(tokenId(String(b.token || '')));
     if (!row || row.used_at || row.expires_at < Date.now()) fail(400, 'This reset link has expired or was already used. Ask for a new one.');
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), row.user_id);
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(password), row.user_id);
     db.prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(Date.now(), row.user_id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.user_id);
     send(ctx.res, 200, { ok: true });

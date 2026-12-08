@@ -7,25 +7,32 @@ const path = require('node:path');
 // ---- passwords: scrypt, stored as scrypt$N$r$p$salt$hash ----
 const SCRYPT = { N: 16384, r: 8, p: 1, keylen: 64 };
 
-function hashPassword(password) {
+// Async scrypt runs on libuv's thread pool, so a burst of logins no longer
+// blocks every other request while each hash is worked out.
+const scrypt = (pw, salt, len, opts) => new Promise((resolve, reject) =>
+  crypto.scrypt(pw, salt, len, { ...opts, maxmem: 64 * 1024 * 1024 }, (err, key) => (err ? reject(err) : resolve(key))));
+
+const encode = (salt, hash) => ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64'), hash.toString('base64')].join('$');
+
+async function hashPassword(password) {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(password, salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p });
-  return ['scrypt', SCRYPT.N, SCRYPT.r, SCRYPT.p, salt.toString('base64'), hash.toString('base64')].join('$');
+  return encode(salt, await scrypt(password, salt, SCRYPT.keylen, { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p }));
 }
 
-function verifyPassword(password, stored) {
+async function verifyPassword(password, stored) {
   const parts = String(stored || '').split('$');
   if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
   const [, N, r, p, saltB64, hashB64] = parts;
   const expected = Buffer.from(hashB64, 'base64');
-  const actual = crypto.scryptSync(password, Buffer.from(saltB64, 'base64'), expected.length,
-    { N: Number(N), r: Number(r), p: Number(p) });
+  const actual = await scrypt(password, Buffer.from(saltB64, 'base64'), expected.length, { N: Number(N), r: Number(r), p: Number(p) });
   return expected.length === actual.length && crypto.timingSafeEqual(expected, actual);
 }
 
 // A hash to compare against when the email is unknown, so a login for a
-// missing account takes as long as one for a real account.
-const DUMMY_HASH = hashPassword(crypto.randomBytes(12).toString('hex'));
+// missing account takes as long as one for a real account. Made once, at start.
+const DUMMY_SALT = crypto.randomBytes(16);
+const DUMMY_HASH = encode(DUMMY_SALT, crypto.scryptSync(crypto.randomBytes(12).toString('hex'), DUMMY_SALT, SCRYPT.keylen,
+  { N: SCRYPT.N, r: SCRYPT.r, p: SCRYPT.p }));
 
 // ---- session tokens: the cookie carries the token, the DB its sha256 ----
 const newToken = () => crypto.randomBytes(32).toString('base64url');

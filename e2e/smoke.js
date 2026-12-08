@@ -40,7 +40,7 @@ async function step(name, fn) {
   const server = spawn(process.execPath, ['server/index.js'], {
     cwd: ROOT,
     env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', APP_ENV: 'staging', NODE_ENV: 'development', DATA_DIR: dataDir,
-      PUBLIC_DIR: path.join(ROOT, 'public'), ADMIN_EMAILS: 'admin@e2e.test', SUPPORT_EMAIL: 'team@e2e.test',
+      PUBLIC_DIR: path.join(ROOT, 'public'), SUPPORT_EMAIL: 'team@e2e.test',
       RESEND_API_KEY: '', SITE_PASSWORD: '', LOG_REQUESTS: 'false' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -220,6 +220,11 @@ async function step(name, fn) {
       await ap.fill('input[name=new-password]', 'admin long password'); await ap.check('input[type=checkbox]');
       await ap.click('button:has-text("Create account")');
       await ap.waitForFunction(() => location.hash.startsWith('#/onboarding'), null, { timeout: 8000 });
+      // Signing up with the address is not enough: admin is granted on the server.
+      await ap.goto(base + '/admin-portal.html');
+      await ap.getByText('does not have admin access').waitFor({ timeout: 8000 });
+      require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'make-admin.js'), 'admin@e2e.test'],
+        { env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: 'development', APP_ENV: 'staging' } });
       await ap.goto(base + '/admin-portal.html');
       await ap.getByText('These figures come straight from the database').waitFor({ timeout: 8000 });
       await ap.click('[data-tab=teamfeedback]');

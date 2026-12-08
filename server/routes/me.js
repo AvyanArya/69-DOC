@@ -68,6 +68,7 @@ function register(router, { db, key, limit, requireUser }) {
       likes: db.prepare('SELECT post_id FROM post_likes WHERE user_id = ?').all(id).map((r) => r.post_id),
       connections: db.prepare('SELECT target_id, created_at FROM connections WHERE user_id = ?').all(id),
       waitlist: db.prepare('SELECT plan, created_at FROM waitlist WHERE user_id = ?').all(id),
+      feedback: db.prepare('SELECT kind, message, page, contact, status, created_at FROM feedback WHERE user_id = ? ORDER BY id').all(id),
     };
     send(ctx.res, 200, out, { 'Content-Disposition': 'attachment; filename="lumera-export.json"' });
   });
@@ -75,9 +76,9 @@ function register(router, { db, key, limit, requireUser }) {
   router.put('/api/me/password', requireUser, async (ctx) => {
     slow(ctx, 'pw');
     const b = await readJson(ctx.req);
-    if (!verifyPassword(String(b.current || '').slice(0, 200), ctx.user.password_hash)) fail(400, 'Your current password is not right.');
+    if (!(await verifyPassword(String(b.current || '').slice(0, 200), ctx.user.password_hash))) fail(400, 'Your current password is not right.');
     const next = newPassword(b.next);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(next), ctx.user.id);
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(next), ctx.user.id);
     // Sign out every other device.
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(ctx.user.id, ctx.sessionId);
     send(ctx.res, 200, { ok: true });
@@ -88,8 +89,16 @@ function register(router, { db, key, limit, requireUser }) {
   router.delete('/api/me', requireUser, async (ctx) => {
     slow(ctx, 'del');
     const b = await readJson(ctx.req);
-    if (!verifyPassword(String(b.password || '').slice(0, 200), ctx.user.password_hash)) fail(400, 'Enter your password to delete your account.');
-    db.prepare('DELETE FROM users WHERE id = ?').run(ctx.user.id);
+    if (!(await verifyPassword(String(b.password || '').slice(0, 200), ctx.user.password_hash))) fail(400, 'Enter your password to delete your account.');
+    // Feedback is kept anonymously by design (user_id SET NULL), but the
+    // contact details someone typed into it are theirs: remove the lot.
+    db.exec('BEGIN');
+    try {
+      db.prepare('DELETE FROM feedback WHERE user_id = ?').run(ctx.user.id);
+      db.prepare('UPDATE reports SET detail = \'\' WHERE reporter_id = ?').run(ctx.user.id);
+      db.prepare('DELETE FROM users WHERE id = ?').run(ctx.user.id);
+      db.exec('COMMIT');
+    } catch (err) { db.exec('ROLLBACK'); throw err; }
     ctx.res.setHeader('Set-Cookie', 'lm_sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
     send(ctx.res, 200, { ok: true });
   });

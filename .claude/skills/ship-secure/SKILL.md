@@ -1,6 +1,6 @@
 ---
 name: ship-secure
-description: Security checklist for AI-built web apps before they go live - database row-level security, secret keys, storage, auth in every server action, role/credit tampering, Stripe webhooks, AI spend limits, key rotation, fake packages, framework patches, and a final security review. Use before deploying or launching an app, when adding auth, payments, AI calls, a database or file uploads, or when asked whether an app is secure or could get hacked.
+description: Security checklist before launch: RLS, secrets, storage, auth in every route, webhooks, AI spend limits, fake packages, patches, DDoS resilience, and common attacks. Use before deploying, when adding auth, payments, AI, a database or uploads, or when asked if an app is secure.
 ---
 
 # Ship secure
@@ -79,6 +79,58 @@ From a list of 20 ways AI-built apps get hacked. Check each that applies.
 | Public source maps | Don't serve production source maps (upload them privately to your error tracker); nothing secret in client code anyway |
 | Clickjacking | `Content-Security-Policy: frame-ancestors 'none'` (or `X-Frame-Options: DENY`) |
 | Open redirect (`?next=https://evil.com`) | Only allow relative paths or an allowlist of destinations |
+
+### More gaps AI-built apps leave open
+
+| Gap | Fix |
+| --- | --- |
+| Change `/orders/123` to `/orders/124` and see someone else's data (IDOR) | Every read/write checks the record belongs to the session user (item 6, RLS); prefer unguessable IDs (UUIDs) too, but never rely on them alone |
+| Admin page at `/admin` protected only by being hidden | Server-side role check on every admin route and API; no admin keys or role checks in browser code; MFA for admins |
+| Anyone can sign up as admin | Roles assigned only by the server or an existing admin, never from sign-up input (item 3) |
+| Test accounts and default passwords (`test@…` / `123`) left live | Delete them before launch; seed data only in dev; no default credentials |
+| Passwords stored in plain text | Use the auth provider, or hash with argon2id/bcrypt; never log or email passwords |
+| Code copied from the internet or AI that nobody read | Read and understand anything security-relevant before merging (auth, payments, uploads, SQL); run `/code-review` |
+| Forgotten pages, old API routes, preview deployments still online | List every route and deployment; delete what's unused; protect preview URLs |
+| File uploads accept anything | Allowlist types by content (not just extension), cap size, store outside the web root, serve with `Content-Disposition`, scan if users share files |
+| Trusting whatever's typed into a box | Validate every input on the server (zod); parameterized queries; escape output |
+| No backups | Automatic daily database backups with point-in-time recovery; test a restore once |
+| You'd never know you were hacked | Log sign-ins, admin actions, payment events and errors; alerts on spikes and failed logins; error tracking |
+
+## DDoS resilience
+
+No site is immune; the goal is that floods hit infrastructure built to absorb them, the
+app degrades gracefully, and an attack can't run up the bill ("denial of wallet").
+
+1. **Put everything behind a CDN/edge network** with DDoS protection: Cloudflare (free plan
+   includes unmetered DDoS mitigation), or host on Vercel, Netlify, GitHub Pages or
+   Cloudflare Pages, which sit behind one already. Static pages served from the edge
+   are the hardest thing to knock over.
+2. **Hide and lock the origin**: the server's real IP isn't in DNS, old records or email
+   headers; the firewall only accepts traffic from the CDN's IP ranges (or use Cloudflare
+   Tunnel). Otherwise attackers skip the CDN.
+3. **Cache aggressively**: static assets with long `Cache-Control` and hashed filenames;
+   cache public pages and GET API responses at the edge (`s-maxage`,
+   `stale-while-revalidate`) so most requests never reach the server.
+4. **Rate-limit at two layers**: edge rules per IP/path (e.g. login, sign-up, search, API),
+   and in the app per user/API key/IP with `429` + `Retry-After`. Tighter limits on
+   expensive endpoints.
+5. **Protect expensive endpoints** (AI calls, search, exports, image processing, SMS,
+   email, login): require sign-in, add a CAPTCHA/Turnstile where anonymous, queue heavy
+   work, cap per-user daily usage (item 8).
+6. **Bot and WAF rules**: block known-bad bots, challenge suspicious traffic, geo or ASN
+   rules if traffic should only come from certain places; keep an "under attack" mode
+   ready to switch on.
+7. **Bound every request**: max body size, request and DB query timeouts, pagination
+   limits, connection limits; no endpoint that does unbounded work for one request.
+8. **Cap the bill**: hard spending limits and budget alerts on hosting, serverless,
+   database and every paid API; autoscaling with a maximum, not unlimited.
+9. **Monitor and alert**: uptime checks, alerts on traffic and error spikes, edge analytics
+   to see who's hitting what.
+10. **Have a runbook**: who turns on "under attack" mode, how to tighten rate limits, how
+    to switch the site to a static fallback, and the provider's support contact.
+
+For a static site plus a small API: the static part is mostly covered by the host's CDN;
+spend the effort on items 2, 4, 5 and 8 for the API.
 
 ## Before shipping
 

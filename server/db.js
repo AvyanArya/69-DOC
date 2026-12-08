@@ -204,4 +204,17 @@ function open(file) {
   return db;
 }
 
-module.exports = { open, MIGRATIONS };
+// Grant or remove admin from the server itself (scripts/make-admin.js). Never
+// reachable over HTTP, so nobody can make themselves an admin from the site.
+function setRole(db, email, role) {
+  if (!['user', 'admin'].includes(role)) throw new Error('role must be user or admin');
+  const u = db.prepare('SELECT id, email, role FROM users WHERE email = ?').get(String(email).trim());
+  if (!u) return null;
+  db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, u.id);
+  db.prepare('INSERT INTO audit_log (actor_id, action, target, at) VALUES (NULL, ?, ?, ?)')
+    .run('cli.set-role', `${u.email} ${role}`, Date.now());
+  if (role === 'user') db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  return { ...u, role };
+}
+
+module.exports = { open, MIGRATIONS, setRole };

@@ -46,9 +46,19 @@ function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
+    const tooBig = () => {
+      // Stop keeping the body but let it drain, so the client gets a clean
+      // 413 instead of a reset connection. The response closes the socket.
+      req.removeAllListeners('data');
+      req.resume();
+      const e = new HttpError(413, 'Request body is too large.');
+      e.close = true;
+      reject(e);
+    };
+    if (Number(req.headers['content-length']) > limit) { tooBig(); return; }
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) { reject(new HttpError(413, 'Request body is too large.')); req.destroy(); return; }
+      if (size > limit) { tooBig(); return; }
       chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));

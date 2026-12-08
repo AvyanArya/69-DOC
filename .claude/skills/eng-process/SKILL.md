@@ -1,11 +1,16 @@
 ---
 name: eng-process
-description: A real engineering process for building features with AI - interview, short spec, plan in thin vertical slices, test-first implementation, review, and refactor. Use when starting a feature, app or significant change (not a one-line fix), when the user asks for a plan, a PRD, or wants code built "properly", or when work keeps going in circles.
+description: Engineering process for features: interview, one-page spec, thin vertical slices, test-first build, review, refactor. Use when starting a feature or app, asked for a plan or PRD, or when work goes in circles.
 ---
 
 # Engineering process
 
 Small steps that each end in working, tested code. Skip steps only for trivial changes.
+
+**Goal first.** The user describes the end result (who it's for, what "done" looks like,
+constraints); Claude proposes the plan and picks the skills. Don't wait to be told every
+step, and don't follow a dictated step that clearly works against the goal: say why and
+offer the better route.
 
 ## 1. Understand (grill)
 
@@ -17,6 +22,16 @@ codebase for anything it can answer.
 Problem · users and the job they're doing · what "done" looks like (acceptance criteria as a
 checklist a test could verify) · out of scope · decisions made · open questions. Agree on
 the words: one name per concept, used the same in the spec, code and UI.
+
+## 2b. Attack the plan (critic loop)
+
+Before building, have an independent critic try to break the spec and plan: a fresh
+subagent that sees only the spec and the relevant code (not this conversation), told to
+find missing requirements, wrong assumptions, edge cases, security and data risks, and
+simpler alternatives. Fix or answer each objection, then send the revised plan back. Stop
+when the critic has no blocking objections, or after 3 rounds (then list what's still
+disputed for the user to decide). A second model the user has access to (e.g. another
+provider's coding agent) can play the critic; never send it secrets.
 
 ## 3. Plan in vertical slices
 
@@ -49,6 +64,23 @@ app (`run` skill). Fix before moving on.
 When a slice was harder than it should have been, look for the cause: shallow modules with
 leaky interfaces, logic duplicated across layers, names that don't match the spec. Propose
 one focused refactor, behind passing tests.
+
+## Rewrites, migrations and big refactors
+
+Use a recorded safety net, not hope:
+1. **Record current behaviour** (golden master): run the existing code on hundreds or
+   thousands of real and generated inputs (including edge cases from `backend-ready` 7b)
+   and save every output.
+2. **Change one piece at a time** (a function, module or endpoint), behind the same
+   interface.
+3. **Compare** the new piece's output with the recording for every input; it ships only
+   when all cases match (or each difference is a deliberate, approved fix).
+4. Repeat until the old code can be deleted.
+
+Use it for moving logic from the browser to a server, swapping a library, changing
+frameworks, or porting to another language. **Rewriting for speed** (e.g. into Rust):
+profile first and port only the measured hot spot; most apps are slow because of
+network, database or rendering, not the language.
 
 ## Stuck or going in circles?
 

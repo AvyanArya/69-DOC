@@ -177,7 +177,11 @@ test('admin routes are closed to members and open to admins', async () => {
   r = await anon('GET', '/api/admin/overview');
   assert.equal(r.status, 401);
   r = await boss('POST', '/api/auth/signup', { name: 'Boss', email: 'boss@example.com', password: 'boss password 123', consent: true });
-  assert.equal(r.data.user.isAdmin, true);
+  // Regression (admin takeover): an address in ADMIN_EMAILS must not make
+  // whoever signs up with it an admin. Admin comes only from the server.
+  assert.equal(r.data.user.isAdmin, false);
+  assert.equal((await boss('GET', '/api/admin/overview')).status, 403);
+  require('../db').setRole(handler.db, 'boss@example.com', 'admin');
   r = await boss('GET', '/api/admin/overview');
   assert.equal(r.status, 200);
   assert.equal(r.data.users, 3);

@@ -378,7 +378,10 @@ function computeAnalytics(){
 }
 
 const C = document.getElementById('content');
-function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+function escapeHtml(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+// A value placed inside an onclick="fn(...)" attribute: JSON-quoted for the JS,
+// then HTML-escaped for the attribute, so no id can break out of either.
+function jsArg(v){ return escapeHtml(JSON.stringify(String(v==null?'':v))); }
 function pageHead(title, desc){ return `<h1 class="page">${title}</h1><p class="page-desc">${desc}</p>`; }
 function kpi(eyebrow, value, label, delta){ return `<div class="card kpi"><div class="eyebrow">${eyebrow}</div><div class="v tnum">${value}</div><div class="l">${label||''}</div>${delta||''}</div>`; }
 function barRows(obj, fmt){ const ent=Object.entries(obj).sort((a,b)=>b[1]-a[1]); const max=Math.max(1,...ent.map(e=>e[1]));
@@ -547,10 +550,10 @@ function updateRow(u){
     <h3 class="ttl">${escapeHtml(u.title)||'<span class="faint">(untitled)</span>'}</h3>
     <div class="meta">${pill}<span>${escapeHtml(u.date)}</span>${u.published_at?`<span class="faint">${new Date(u.published_at).toLocaleDateString()}</span>`:''}</div>
     <p class="desc">${escapeHtml((u.body||'').slice(0,200))}${(u.body||'').length>200?'…':''}</p></div>
-    <div class="acts"><button class="btn sm" onclick="editUpdate('${u.id}')">Edit</button>
-      ${u.status!=='published'?`<button class="btn sm gold" onclick="askPublish('${u.id}')">Publish</button>`:''}
-      ${u.status==='published'?`<button class="btn sm ghost" onclick="setStatus('${u.id}','draft')">Unpublish</button>`:''}
-      <button class="btn sm danger" onclick="deleteUpdate('${u.id}')">Delete</button></div></div>`;
+    <div class="acts"><button class="btn sm" onclick="editUpdate(${jsArg(u.id)})">Edit</button>
+      ${u.status!=='published'?`<button class="btn sm gold" onclick="askPublish(${jsArg(u.id)})">Publish</button>`:''}
+      ${u.status==='published'?`<button class="btn sm ghost" onclick="setStatus(${jsArg(u.id)},'draft')">Unpublish</button>`:''}
+      <button class="btn sm danger" onclick="deleteUpdate(${jsArg(u.id)})">Delete</button></div></div>`;
 }
 function newUpdate(){ const list=loadJSON(UPDATES,[]); const u={id:'u'+Math.random().toString(36).slice(2,8), date:new Date().toLocaleDateString('en-GB',{month:'short',year:'numeric'}), tag:'Coming', status:'draft', title:'', body:'', published_at:0}; list.unshift(u); saveJSON(UPDATES,list); switchTab('updates'); editUpdate(u.id); }
 function editUpdate(id){ const u=loadJSON(UPDATES,[]).find(x=>x.id===id); if(!u) return;
@@ -560,7 +563,7 @@ function editUpdate(id){ const u=loadJSON(UPDATES,[]).find(x=>x.id===id); if(!u)
     <div style="height:10px"></div><label class="fl">Date label</label><input id="md_date" value="${escapeHtml(u.date)}"/>
     <div style="height:10px"></div><label class="fl">Tag</label><select id="md_tag">${['Live now','Coming','Shipped'].map(t=>`<option ${u.tag===t?'selected':''}>${t}</option>`).join('')}</select>
     <div style="height:10px"></div><label class="fl">Body</label><textarea id="md_body" rows="5">${escapeHtml(u.body)}</textarea>
-    <div class="acts"><button class="btn ghost" onclick="closeModal()">Close</button><button class="btn gold" onclick="saveEdit('${u.id}')">Save</button></div>`));
+    <div class="acts"><button class="btn ghost" onclick="closeModal()">Close</button><button class="btn gold" onclick="saveEdit(${jsArg(u.id)})">Save</button></div>`));
   setTimeout(()=>{ const t=document.getElementById('md_title'); if(t) t.focus(); },50); }
 function saveEdit(id){ const list=loadJSON(UPDATES,[]); const i=list.findIndex(x=>x.id===id); if(i<0) return;
   list[i].title=document.getElementById('md_title').value.trim(); list[i].date=document.getElementById('md_date').value.trim();
@@ -571,7 +574,7 @@ function askPublish(id){ const u=loadJSON(UPDATES,[]).find(x=>x.id===id); if(!u)
     <p class="muted" style="font-size:13.5px;margin:0 0 6px;">${MODE === 'server' ? 'Members see it on What&rsquo;s New the next time they open Lumera.' : 'Offline mode: it appears in the app in this browser only.'}</p>
     <div style="background:var(--cream);border:1px solid var(--line);border-radius:10px;padding:12px;margin:14px 0;">
       <div style="font-weight:600">${escapeHtml(u.title)}</div><div class="faint" style="font-size:11px;margin-top:3px">${escapeHtml(u.date)} · ${escapeHtml(u.tag)}</div></div>
-    <div class="acts"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn gold" onclick="doPublish('${u.id}')">Confirm &amp; publish</button></div>`)); }
+    <div class="acts"><button class="btn ghost" onclick="closeModal()">Cancel</button><button class="btn gold" onclick="doPublish(${jsArg(u.id)})">Confirm &amp; publish</button></div>`)); }
 function doPublish(id){ setStatus(id,'published',Date.now()); closeModal(); }
 function setStatus(id,status,ts){ const list=loadJSON(UPDATES,[]); const i=list.findIndex(x=>x.id===id); if(i<0) return; list[i].status=status; if(status==='published') list[i].published_at=ts||Date.now(); saveJSON(UPDATES,list); broadcast('lumera_updates'); render(); }
 function deleteUpdate(id){ if(!confirm('Permanently delete this update?')) return; saveJSON(UPDATES, loadJSON(UPDATES,[]).filter(x=>x.id!==id)); broadcast('lumera_updates'); render(); }
@@ -642,7 +645,7 @@ function renderFeatures(){ const flags=loadJSON(FEATURES,{});
   const live=APP_FEATURES.filter(f=>st(f[0])==='live').length;
   const beta=APP_FEATURES.filter(f=>st(f[0])==='beta').length;
   const off=APP_FEATURES.filter(f=>st(f[0])==='off').length;
-  const chip=(k,val,label,colour)=>`<button onclick="setFlagState('${k}','${val}')"
+  const chip=(k,val,label,colour)=>`<button onclick="setFlagState(${jsArg(k)},${jsArg(val)})"
     style="border:1px solid ${st(k)===val?colour:'var(--line)'};background:${st(k)===val?colour:'transparent'};
     color:${st(k)===val?'#fff':'var(--muted)'};border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">${label}</button>`;
   C.innerHTML=`${pageHead('Feature flags','Stage a rollout without shipping code. Off hides a feature entirely, Beta shows it only in beta preview, Live releases it to everyone.')}
@@ -767,9 +770,9 @@ function renderSections(){
         <span class="faint" style="font-size:11px;letter-spacing:.1em;text-transform:uppercase;margin-left:8px;">${escapeHtml(tag)}</span>
         <span class="faint" style="display:block;font-size:12px;">${escapeHtml(desc)}</span></span>
       <span style="display:flex;gap:6px;align-items:center;">
-        <button onclick="setLaunched('${k}',${!live})" title="${live?'Launched: members can use it':'Not launched: members see Coming soon'}" style="border:1px solid ${live?'#D97706':'var(--line)'};background:${live?'#D97706':'transparent'};color:${live?'#fff':'var(--muted)'};border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">${live?'Launched':'Coming soon'}</button>
-        <button onclick="setWorld('${k}',false)" style="border:1px solid ${!on?'#6E6F88':'var(--line)'};background:${!on?'#6E6F88':'transparent'};color:${!on?'#fff':'var(--muted)'};border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">Off</button>
-        <button onclick="setWorld('${k}',true)" style="border:1px solid ${on?'#16A34A':'var(--line)'};background:${on?'#16A34A':'transparent'};color:${on?'#fff':'var(--muted)'};border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">On</button>
+        <button onclick="setLaunched(${jsArg(k)},${!live})" title="${live?'Launched: members can use it':'Not launched: members see Coming soon'}" style="border:1px solid ${live?'#D97706':'var(--line)'};background:${live?'#D97706':'transparent'};color:${live?'#fff':'var(--muted)'};border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">${live?'Launched':'Coming soon'}</button>
+        <button onclick="setWorld(${jsArg(k)},false)" style="border:1px solid ${!on?'#6E6F88':'var(--line)'};background:${!on?'#6E6F88':'transparent'};color:${!on?'#fff':'var(--muted)'};border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">Off</button>
+        <button onclick="setWorld(${jsArg(k)},true)" style="border:1px solid ${on?'#16A34A':'var(--line)'};background:${on?'#16A34A':'transparent'};color:${on?'#fff':'var(--muted)'};border-radius:99px;padding:5px 12px;font-size:11.5px;font-weight:600;cursor:pointer;">On</button>
       </span></div>`;
   };
 
@@ -818,7 +821,7 @@ function renderSections(){
       <p class="page-desc" style="margin-bottom:8px;">A moved page appears in the main Lumera menu, opens in the Lumera look, and leaves its world's menu. It stays reachable even if its world is switched off.</p>
       ${WORLDS.map(([wk,wname,,colour])=>`<div style="margin-top:12px;"><div style="font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:${colour};margin-bottom:6px;">${escapeHtml(wname)}</div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">${WORLD_PAGES.filter(p=>p[2]===wk).map(([r,label])=>{ const on=(L.moved||[]).includes(r);
-          return `<button class="btn sm ${on?'gold':'ghost'}" onclick="setMoved('${r}',${!on})" aria-pressed="${on}">${on?'✓ In Lumera':'Move to Lumera'} · ${escapeHtml(label)}</button>`; }).join('')}</div></div>`).join('')}
+          return `<button class="btn sm ${on?'gold':'ghost'}" onclick="setMoved(${jsArg(r)},${!on})" aria-pressed="${on}">${on?'✓ In Lumera':'Move to Lumera'} · ${escapeHtml(label)}</button>`; }).join('')}</div></div>`).join('')}
     </div>
 
     <div class="card" style="margin-bottom:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -1196,7 +1199,7 @@ function srcCard(a,name,tag){
     <input type="file" accept="image/*" id="as_${k}" style="display:none" onchange="uploadAsset('${k}',this)"/>
     <div style="display:flex;gap:6px;">
       <button class="btn ghost" style="flex:1;font-size:11.5px;padding:6px 8px;" onclick="document.getElementById('as_${k}').click()">${src?'Replace':'Upload'}</button>
-      ${src?`<button class="btn ghost" style="font-size:11.5px;padding:6px 8px;" onclick="clearAsset('${k}')">&times;</button>`:''}
+      ${src?`<button class="btn ghost" style="font-size:11.5px;padding:6px 8px;" onclick="clearAsset(${jsArg(k)})">&times;</button>`:''}
     </div>
   </div>`;
 }
@@ -1221,7 +1224,7 @@ function cardArtCard(a,name,bank){
     <input type="file" accept="image/*" id="as_${k}" style="display:none" onchange="uploadAsset('${k}',this)"/>
     <div style="display:flex;gap:6px;">
       <button class="btn ghost" style="flex:1;font-size:11.5px;padding:6px 8px;" onclick="document.getElementById('as_${k}').click()">${src?'Replace':'Upload'}</button>
-      ${src?`<button class="btn ghost" style="font-size:11.5px;padding:6px 8px;" onclick="clearAsset('${k}')">&times;</button>`:''}
+      ${src?`<button class="btn ghost" style="font-size:11.5px;padding:6px 8px;" onclick="clearAsset(${jsArg(k)})">&times;</button>`:''}
     </div>
   </div>`;
 }
@@ -1271,7 +1274,7 @@ function assetCard(a,k,label,hint){
     <input type="file" accept="image/*" id="as_${k}" style="display:none" onchange="uploadAsset('${k}',this)"/>
     <div style="display:flex;gap:8px;">
       <button class="btn gold" style="flex:1" onclick="document.getElementById('as_${k}').click()">${src?'Replace':'Upload'}</button>
-      ${src?`<button class="btn ghost" onclick="clearAsset('${k}')">Remove</button>`:''}
+      ${src?`<button class="btn ghost" onclick="clearAsset(${jsArg(k)})">Remove</button>`:''}
     </div>
   </div>`;
 }
@@ -1710,8 +1713,8 @@ function deletePost(id){
 /* ---- reports ---- */
 const R_STATE = { kind:'member', status:'open' };
 function renderReports(){
-  const segK = [['member','Member reports'],['error','App errors']].map(([k, l])=>`<button class="${R_STATE.kind === k ? 'on' : ''}" onclick="R_STATE.kind='${k}';render()">${l}</button>`).join('');
-  const segS = [['open','Open'],['resolved','Resolved']].map(([k, l])=>`<button class="${R_STATE.status === k ? 'on' : ''}" onclick="R_STATE.status='${k}';render()">${l}</button>`).join('');
+  const segK = [['member','Member reports'],['error','App errors']].map(([k, l])=>`<button class="${R_STATE.kind === k ? 'on' : ''}" onclick="R_STATE.kind=${jsArg(k)};render()">${l}</button>`).join('');
+  const segS = [['open','Open'],['resolved','Resolved']].map(([k, l])=>`<button class="${R_STATE.status === k ? 'on' : ''}" onclick="R_STATE.status=${jsArg(k)};render()">${l}</button>`).join('');
   serverView('reports', 'Reports', 'What members have flagged in the community, and errors the app has reported from members’ browsers.', async()=>{
     const r = await API.get(`/api/admin/reports?kind=${R_STATE.kind}&status=${R_STATE.status}`);
     const toggle = (x)=> x.status === 'open'
@@ -1738,7 +1741,7 @@ function renderReports(){
 /* ---- team feedback (the "Feedback" button in the app) ---- */
 const FB_STATE = { status:'open' };
 function renderTeamFeedback(){
-  const segS = [['open','Open'],['resolved','Resolved']].map(([k, l])=>`<button class="${FB_STATE.status === k ? 'on' : ''}" onclick="FB_STATE.status='${k}';render()">${l}</button>`).join('');
+  const segS = [['open','Open'],['resolved','Resolved']].map(([k, l])=>`<button class="${FB_STATE.status === k ? 'on' : ''}" onclick="FB_STATE.status=${jsArg(k)};render()">${l}</button>`).join('');
   const KIND = { bug:['Bug','#F43F5E'], idea:['Idea','#F59E0B'], opinion:['Opinion','#8B5CF6'] };
   serverView('teamfeedback', 'Team feedback', 'What people sent with the Feedback button: bugs, ideas and opinions, newest first.', async()=>{
     const r = await API.get(`/api/admin/feedback?status=${FB_STATE.status}`);
