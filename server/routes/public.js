@@ -35,6 +35,7 @@ function register(router, { db, config, mailer, companies, limit, version, requi
         mail: mailer.enabled,
         feedback: config.FEEDBACK_ENABLED,
         supportEmail: config.SUPPORT_EMAIL || null,
+        minAge: config.MIN_AGE,
       },
     }, { 'Cache-Control': 'no-cache' });
   });

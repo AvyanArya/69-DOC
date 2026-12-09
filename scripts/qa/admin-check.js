@@ -20,12 +20,12 @@ const freePort = () => new Promise((r) => { const s = net.createServer(); s.list
   const api = async (jar, m, u, b) => { const r = await fetch(base + u, { method: m, headers: { 'X-Lumera': '1', 'Content-Type': 'application/json', Cookie: jar || '' }, body: b && JSON.stringify(b) });
     return { r, jar: (r.headers.get('set-cookie') || '').split(';')[0] || jar }; };
   // Some content for the tabs to show: a member, a post, a report and feedback.
-  let m = await api('', 'POST', '/api/auth/signup', { name: 'Member Example', email: 'member@qa.test', password: 'member long password', consent: true });
+  let m = await api('', 'POST', '/api/auth/signup', { name: 'Member Example', email: 'member@qa.test', password: 'member long password', consent: true, birthMonth: '2000-01' });
   await api(m.jar, 'PUT', '/api/community/profile', { displayName: 'Member E', headline: 'Testing', listed: true });
   const p = await (await api(m.jar, 'POST', '/api/community/posts', { body: 'A post to moderate', tag: 'Update' })).r.json();
   await api(m.jar, 'POST', '/api/feedback', { kind: 'bug', message: 'QA feedback item', page: '/goals' });
   await api(m.jar, 'PUT', '/api/me/waitlist', { plan: 'Pro', on: true });
-  let a = await api('', 'POST', '/api/auth/signup', { name: 'Admin Example', email: 'admin@qa.test', password: 'admin long password', consent: true });
+  let a = await api('', 'POST', '/api/auth/signup', { name: 'Admin Example', email: 'admin@qa.test', password: 'admin long password', consent: true, birthMonth: '2000-01' });
   await api(a.jar, 'POST', '/api/community/report', { kind: 'post', id: p.post.id, reason: 'QA report' });
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'make-admin.js'), 'admin@qa.test'], { env: { ...env } });
 

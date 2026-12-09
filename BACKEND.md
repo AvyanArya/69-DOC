@@ -70,6 +70,11 @@ To use a settings file: copy `.env.example` to `.env` and run
 | `DATA_ENCRYPTION_KEY` | none | **Required with `NODE_ENV=production`.** 32 bytes as 64 hex characters or base64. Encrypts every member's saved figures. See section 4. |
 | `ADMIN_EMAILS` | none | **Retired and ignored.** An email address never grants admin (whoever signed up first with it would take over). Use `scripts/make-admin.js`. |
 | `SESSION_TTL_DAYS` | `30` | How long a sign-in lasts. |
+| `MIN_AGE` | `16` | Youngest age that can sign up, checked from month and year of birth (never stored). At least 13. |
+| `REQUIRE_ADMIN_2FA` | `true` in production | Admins must turn on two-step sign-in before the admin API opens. Lost phone: `node scripts/make-admin.js <email> --reset-2fa`. |
+| `BACKUP_EVERY_HOURS` | `24` in production, else `0` | Automatic snapshots into `DATA_DIR/backups`; the portal also has **Back up now**. |
+| `BACKUP_KEEP` | `14` | Snapshots kept on the disk. |
+| `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET_ID` | none | Backblaze B2: each snapshot is encrypted with `DATA_ENCRYPTION_KEY` and uploaded off-site. Restore with `node scripts/decrypt-backup.js`. |
 | `COOKIE_SECURE` | `true` in production | The cookie's `Secure` flag, plus HSTS. Keep on whenever the site is reached over HTTPS, including behind a proxy. |
 | `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For` (the right-most entry, the one your proxy adds). Turn on **only** behind a proxy, as on Render, Fly or a load balancer. |
 | `RESEND_API_KEY`, `MAIL_FROM` | none | Email through [Resend](https://resend.com). With both (and `PUBLIC_URL`) set, "Forgot password" emails a reset link and admin reset links are emailed too. Without them, members are told to contact support. |

@@ -9,6 +9,7 @@ const { HttpError, createRouter, send, parseCookies, createLimiter, fail, safeDe
 const { tokenId, loadKey } = require('./security');
 const { createCompanies } = require('./companies');
 const { createMailer } = require('./mailer');
+const { createBackups } = require('./backups');
 const dbm = require('./db');
 
 const VERSION = '1.1.0';
@@ -53,12 +54,17 @@ const CSP = [
 ].join('; ');
 
 function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
+  // Defaults for settings added after a caller's config was written (tests,
+  // older deployments): the youngest sign-up age, admin two-step sign-in and backups.
+  config = { MIN_AGE: 16, REQUIRE_ADMIN_2FA: false, BACKUP_EVERY_HOURS: 0, BACKUP_KEEP: 14,
+    B2_KEY_ID: '', B2_APPLICATION_KEY: '', B2_BUCKET_ID: '', ...config };
   const db = dbm.open(dbFile || path.join(config.DATA_DIR, 'lumera.db'));
   const key = loadKey(config, log);
   const limit = createLimiter();
   const companies = createCompanies({ db, config, fetchImpl, log });
   const mailer = createMailer({ config, fetchImpl, log });
   const router = createRouter();
+  const backups = createBackups({ db, config, key, fetchImpl, log, openDb: dbm.open });
 
   const audit = (actorId, action, target) => db.prepare('INSERT INTO audit_log (actor_id, action, target, at) VALUES (?, ?, ?, ?)')
     .run(actorId || null, action, String(target || '').slice(0, 300), Date.now());
@@ -67,9 +73,13 @@ function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
   const requireAdmin = (ctx) => {
     if (!ctx.user) fail(401, 'Please log in to continue.', 'auth');
     if (ctx.user.role !== 'admin') fail(403, 'Admin access only.', 'forbidden');
+    // Admin accounts are the most valuable target: with REQUIRE_ADMIN_2FA on
+    // (the production default) the admin API stays closed until two-step
+    // sign-in is set up (the portal walks them through it).
+    if (config.REQUIRE_ADMIN_2FA && !ctx.user.totp_enabled_at) fail(403, 'Turn on two-step sign-in to use the admin portal.', 'setup_2fa');
   };
 
-  const deps = { db, config, key, limit, companies, mailer, audit, requireUser, requireAdmin, version: VERSION, log };
+  const deps = { db, config, key, limit, companies, mailer, audit, requireUser, requireAdmin, version: VERSION, log, backups };
   require('./routes/public').register(router, deps);
   require('./routes/auth').register(router, deps);
   require('./routes/me').register(router, deps);
@@ -281,7 +291,8 @@ function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
   }
 
   handler.db = db;
-  handler.close = () => { clearInterval(sweep); db.close(); };
+  handler.backups = backups;
+  handler.close = () => { clearInterval(sweep); backups.close(); db.close(); };
   return handler;
 }
 

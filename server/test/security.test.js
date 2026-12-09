@@ -68,17 +68,23 @@ function client(ip = `203.0.113.${ipSeq++}`) {
   return call;
 }
 
+// Email is on in this suite, so a new account confirms its address first:
+// sign up, read the link from the stubbed email, open it.
+function linkTokenFor(email, rx = /verify\?token=([\w-]+)/) {
+  const mail = [...sent].reverse().find((m) => m.body.to[0] === email && rx.test(m.body.text));
+  return mail && rx.exec(mail.body.text)[1];
+}
 async function member(name, email, password = 'a fine long password') {
   const c = client();
-  const r = await c('POST', '/api/auth/signup', { name, email, password, consent: true });
-  assert.equal(r.status, 201, JSON.stringify(r.data));
-  return Object.assign(c, { id: r.data.user.id, password });
+  const r = await c('POST', '/api/auth/signup', { name, email, password, consent: true, birthMonth: '2000-01' });
+  assert.equal(r.status, 202, JSON.stringify(r.data));
+  const v = await c('POST', '/api/auth/verify', { token: linkTokenFor(email) });
+  assert.equal(v.status, 200, JSON.stringify(v.data));
+  return Object.assign(c, { id: v.data.user.id, password, verifySetCookie: v.headers.get('set-cookie') });
 }
 
 test('session cookie is HttpOnly, SameSite=Lax and Secure', async () => {
-  const c = client();
-  const r = await c('POST', '/api/auth/signup', { name: 'Cookie', email: 'cookie@example.com', password: 'a fine long password', consent: true });
-  const set = r.headers.get('set-cookie');
+  const set = (await member('Cookie', 'cookie@example.com')).verifySetCookie;
   assert.match(set, /HttpOnly/);
   assert.match(set, /SameSite=Lax/);
   assert.match(set, /Secure/);
@@ -188,7 +194,7 @@ test('per-network limits use the address the proxy saw, not one the client wrote
   const statuses = [];
   for (let i = 0; i < 22; i++) {
     const c = client(`10.9.${i}.1, 192.0.2.77`);   // forged left part changes every time
-    statuses.push((await c('POST', '/api/auth/signup', { name: 'S', email: `spoof${i}@example.com`, password: 'x', consent: true })).status);
+    statuses.push((await c('POST', '/api/auth/signup', { name: 'S', email: `spoof${i}@example.com`, password: 'x', consent: true, birthMonth: '2000-01' })).status);
   }
   assert.ok(statuses.includes(429), 'signups from one real address are capped: ' + statuses.join(','));
 });
@@ -196,7 +202,7 @@ test('per-network limits use the address the proxy saw, not one the client wrote
 test('weak and common passwords are refused', async () => {
   const c = client();
   for (const password of ['short', 'password123', '1234567890', 'aaaaaaaaaaaa']) {
-    const r = await c('POST', '/api/auth/signup', { name: 'W', email: 'weak@example.com', password, consent: true });
+    const r = await c('POST', '/api/auth/signup', { name: 'W', email: 'weak@example.com', password, consent: true, birthMonth: '2000-01' });
     assert.equal(r.status, 400, password);
   }
 });

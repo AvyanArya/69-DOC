@@ -1,15 +1,34 @@
 'use strict';
 const { fail, send, readJson, cookie, str, email: checkEmail, newPassword } = require('../http');
-const { hashPassword, verifyPassword, DUMMY_HASH, newToken, tokenId } = require('../security');
+const { hashPassword, verifyPassword, DUMMY_HASH, newToken, tokenId, encrypt, decrypt } = require('../security');
+const totp = require('../totp');
 
 const COOKIE = 'lm_sid';
 const RESET_MINUTES = 60;
+const VERIFY_HOURS = 24;
 
-function userView(u) {
-  return u && { id: u.id, email: u.email, name: u.name, role: u.role, isAdmin: u.role === 'admin', createdAt: u.created_at };
+// Age from a birth month ("YYYY-MM"), counted conservatively: someone born in
+// a month is treated as having their birthday on its last day. Nothing about
+// the date is stored, only that the check passed and against which minimum.
+function ageFrom(month, now = new Date()) {
+  const m = /^(\d{4})-(\d{2})$/.exec(String(month || ''));
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]);
+  if (mo < 1 || mo > 12 || y < now.getFullYear() - 120) return null;
+  const birthday = new Date(y, mo, 0);              // last day of the birth month
+  if (birthday > now) return null;
+  let age = now.getFullYear() - birthday.getFullYear();
+  const passed = now.getMonth() > birthday.getMonth() || (now.getMonth() === birthday.getMonth() && now.getDate() >= birthday.getDate());
+  if (!passed) age -= 1;
+  return age;
 }
 
-function register(router, { db, config, limit, mailer, log }) {
+function userView(u) {
+  return u && { id: u.id, email: u.email, name: u.name, role: u.role, isAdmin: u.role === 'admin', createdAt: u.created_at,
+    twoFactor: !!u.totp_enabled_at };
+}
+
+function register(router, { db, config, key, limit, mailer, log }) {
   const ttlMs = config.SESSION_TTL_DAYS * 864e5;
 
   function startSession(ctx, user) {
@@ -41,7 +60,22 @@ function register(router, { db, config, limit, mailer, log }) {
     const email = checkEmail(b.email);
     const password = newPassword(b.password);
     if (b.consent !== true) fail(400, 'Please confirm you have read the terms and privacy policy.');
-    if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
+    const age = ageFrom(b.birthMonth);
+    if (age == null) fail(400, 'Please enter the month and year you were born.', 'birth');
+    if (age < config.MIN_AGE) fail(403, `Lumera is for people aged ${config.MIN_AGE} and over.`, 'age');
+    const existing = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    if (existing && mailer.enabled) {
+      // With email on, sign-up gives the same answer for new and existing
+      // addresses; the owner gets an email instead of anyone learning it exists.
+      if (limit('exists-mail:' + email, 3, 3600e3)) {
+        const m = mailer.existsEmail({ name: existing.name, loginUrl: mailer.link('/app.html#/login'), resetUrl: mailer.link('/app.html#/forgot') });
+        mailer.send({ to: existing.email, ...m }).catch(() => {});
+      }
+      await hashPassword(password);   // same time taken as a real sign-up
+      send(ctx.res, 202, { verify: true, email });
+      return;
+    }
+    if (existing) {
       // Saying an address is taken lets someone test whether a person uses
       // Lumera. Until sign-up confirms the address by email (see LAUNCH.md),
       // keep that answer rare: a few per network per hour, then a generic 429.
@@ -51,17 +85,60 @@ function register(router, { db, config, limit, mailer, log }) {
     const hash = await hashPassword(password);
     let r;
     try {
-      r = db.prepare("INSERT INTO users (email, name, password_hash, role, created_at) VALUES (?, ?, ?, 'user', ?)")
-        .run(email, name, hash, Date.now());
+      const now = Date.now();
+      r = db.prepare(`INSERT INTO users (email, name, password_hash, role, created_at, consent_at, age_checked, verify_required)
+        VALUES (?, ?, ?, 'user', ?, ?, ?, ?)`).run(email, name, hash, now, now, config.MIN_AGE, mailer.enabled ? 1 : 0);
     } catch (err) {
       // Two sign-ups for one address at once (a double tap): the second loses
       // the race at the UNIQUE index and gets the normal answer, not a 500.
+      if (/UNIQUE constraint failed: users\.email/.test(String(err.message)) && mailer.enabled) { send(ctx.res, 202, { verify: true, email }); return; }
       if (/UNIQUE constraint failed: users\.email/.test(String(err.message))) fail(409, 'An account with that email already exists. Log in instead.', 'exists');
       throw err;
     }
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(r.lastInsertRowid);
+    if (mailer.enabled) {
+      sendVerification(user);
+      send(ctx.res, 202, { verify: true, email });
+      return;
+    }
     startSession(ctx, user);
     send(ctx.res, 201, { user: userView(user) });
+  });
+
+  function sendVerification(user) {
+    const token = newToken();
+    const now = Date.now();
+    db.prepare("UPDATE email_tokens SET used_at = ? WHERE user_id = ? AND kind = 'verify' AND used_at IS NULL").run(now, user.id);
+    db.prepare("INSERT INTO email_tokens (id, user_id, kind, created_at, expires_at) VALUES (?, ?, 'verify', ?, ?)")
+      .run(tokenId(token), user.id, now, now + VERIFY_HOURS * 3600e3);
+    const m = mailer.verifyEmail({ name: user.name, url: mailer.link('/app.html#/verify?token=' + token), hours: VERIFY_HOURS });
+    mailer.send({ to: user.email, ...m }).catch(() => {});
+  }
+
+  // The link in the confirmation email. Single use; signs the person in.
+  router.post('/api/auth/verify', async (ctx) => {
+    guard(ctx, 'verify');
+    const b = await readJson(ctx.req);
+    const row = db.prepare("SELECT * FROM email_tokens WHERE id = ? AND kind = 'verify'").get(tokenId(String(b.token || '')));
+    if (!row || row.used_at || row.expires_at < Date.now()) fail(400, 'This link has expired or was already used. Log in to get a new one.', 'expired');
+    const now = Date.now();
+    db.prepare('UPDATE email_tokens SET used_at = ? WHERE id = ?').run(now, row.id);
+    db.prepare('UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?').run(now, row.user_id);
+    const user = db.prepare("SELECT * FROM users WHERE id = ? AND status = 'active'").get(row.user_id);
+    if (!user) fail(403, 'This account has been disabled. Contact support.');
+    if (user.totp_enabled_at) { send(ctx.res, 200, { verified: true, login: true }); return; }
+    startSession(ctx, user);
+    send(ctx.res, 200, { verified: true, user: userView(user) });
+  });
+
+  // "Send the link again". Same answer whatever the address.
+  router.post('/api/auth/resend-verification', async (ctx) => {
+    const b = await readJson(ctx.req);
+    const email = checkEmail(b.email);
+    guard(ctx, 'resend', email);
+    const user = db.prepare("SELECT * FROM users WHERE email = ? AND status = 'active'").get(email);
+    if (mailer.enabled && user && user.verify_required && !user.email_verified_at && limit('verify-h:' + email, 5, 3600e3)) sendVerification(user);
+    send(ctx.res, 200, { ok: true });
   });
 
   router.post('/api/auth/login', async (ctx) => {
@@ -73,6 +150,19 @@ function register(router, { db, config, limit, mailer, log }) {
     const ok = await verifyPassword(password, user ? user.password_hash : DUMMY_HASH);
     if (!user || !ok) fail(401, 'That email and password do not match an account.');
     if (user.status !== 'active') fail(403, 'This account has been disabled. Contact support.');
+    // Both checks below run only after the password matched, so they reveal
+    // nothing to someone who does not know it.
+    if (user.verify_required && !user.email_verified_at) {
+      if (mailer.enabled && limit('verify-h:' + email, 5, 3600e3)) sendVerification(user);
+      fail(403, 'Please confirm your email first. We have sent you a new link.', 'unverified');
+    }
+    if (user.totp_enabled_at) {
+      if (!b.code) fail(401, 'Enter the 6-digit code from your authenticator app.', 'totp_required');
+      if (!limit('totp:' + user.id, 6, 5 * 60e3)) fail(429, 'Too many codes tried. Wait a few minutes.');
+      const step = totp.verify(decrypt(key, user.totp_secret), b.code, { lastStep: user.totp_last_step });
+      if (step == null) fail(401, 'That code is not right, or it was already used. Try the next one.', 'totp_invalid');
+      db.prepare('UPDATE users SET totp_last_step = ? WHERE id = ?').run(step, user.id);
+    }
     startSession(ctx, user);
     send(ctx.res, 200, { user: userView(user) });
   });
@@ -120,6 +210,36 @@ function register(router, { db, config, limit, mailer, log }) {
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(password), row.user_id);
     db.prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(Date.now(), row.user_id);
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.user_id);
+    send(ctx.res, 200, { ok: true });
+  });
+
+  // ---- Two-step sign-in (TOTP). Offered to admins; required for them when
+  // REQUIRE_ADMIN_2FA is on. Setup returns the secret once; it is stored
+  // encrypted and only switched on after a correct code.
+  const needAdmin = (ctx) => {
+    if (!ctx.user) fail(401, 'Please log in to continue.', 'auth');
+    if (ctx.user.role !== 'admin') fail(403, 'Admin access only.', 'forbidden');
+  };
+  router.post('/api/auth/2fa/setup', async (ctx) => {
+    needAdmin(ctx);
+    if (ctx.user.totp_enabled_at) fail(400, 'Two-step sign-in is already on.');
+    const secret = totp.newSecret();
+    db.prepare('UPDATE users SET totp_secret = ?, totp_last_step = NULL WHERE id = ?').run(encrypt(key, secret), ctx.user.id);
+    send(ctx.res, 200, { secret, uri: totp.uri(secret, ctx.user.email) });
+  });
+  router.post('/api/auth/2fa/enable', async (ctx) => {
+    needAdmin(ctx);
+    if (!limit('totp:' + ctx.user.id, 6, 5 * 60e3)) fail(429, 'Too many codes tried. Wait a few minutes.');
+    const b = await readJson(ctx.req);
+    const u = db.prepare('SELECT totp_secret FROM users WHERE id = ?').get(ctx.user.id);
+    if (!u.totp_secret) fail(400, 'Start the setup first.');
+    const step = totp.verify(decrypt(key, u.totp_secret), b.code);
+    if (step == null) fail(400, 'That code is not right. Check the time on your phone and try the next one.', 'totp_invalid');
+    const now = Date.now();
+    db.prepare('UPDATE users SET totp_enabled_at = ?, totp_last_step = ? WHERE id = ?').run(now, step, ctx.user.id);
+    // Sign out every other session: from now on each sign-in needs a code.
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(ctx.user.id, ctx.sessionId);
+    db.prepare('INSERT INTO audit_log (actor_id, action, target, at) VALUES (?, ?, ?, ?)').run(ctx.user.id, '2fa.enable', ctx.user.email, now);
     send(ctx.res, 200, { ok: true });
   });
 

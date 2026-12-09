@@ -35,6 +35,18 @@ module.exports = {
   DATA_ENCRYPTION_KEY: env.DATA_ENCRYPTION_KEY || '',
 
   SESSION_TTL_DAYS: Number(env.SESSION_TTL_DAYS || 30),
+  // Youngest age allowed to sign up. Confirm with a lawyer for each country
+  // you serve (UAE PDPL / DIFC / ADGM; UK GDPR and the Children's Code).
+  MIN_AGE: Math.max(13, Number(env.MIN_AGE || 16)),
+  // Admins must turn on two-step sign-in before using the admin API.
+  REQUIRE_ADMIN_2FA: flag(env.REQUIRE_ADMIN_2FA, isProd),
+  // Automatic database snapshots (hours between them; 0 turns them off) and how
+  // many to keep. Off-site copies go to Backblaze B2 when its keys are set.
+  BACKUP_EVERY_HOURS: Number(env.BACKUP_EVERY_HOURS ?? (isProd ? 24 : 0)),
+  BACKUP_KEEP: Number(env.BACKUP_KEEP || 14),
+  B2_KEY_ID: env.B2_KEY_ID || '',
+  B2_APPLICATION_KEY: env.B2_APPLICATION_KEY || '',
+  B2_BUCKET_ID: env.B2_BUCKET_ID || '',
   // Behind a TLS-terminating proxy the cookie must still be Secure.
   COOKIE_SECURE: flag(env.COOKIE_SECURE, isProd),
   // Read the client address from X-Forwarded-For (only behind a proxy you run).

@@ -30,7 +30,7 @@ const pct = (a, p) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 
   };
   const one = async (i) => {
     const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
-    let jar = await call('signup', ip, '', 'POST', '/api/auth/signup', { name: 'Load ' + i, email: `load${i}@load.test`, password: 'load test password ' + i, consent: true });
+    let jar = await call('signup', ip, '', 'POST', '/api/auth/signup', { name: 'Load ' + i, email: `load${i}@load.test`, password: 'load test password ' + i, consent: true, birthMonth: '2000-01' });
     await call('save-state', ip, jar, 'PUT', '/api/me/state', { state: { onboarded: true, profile: { income: 2000 + i }, expenses: { rent: 700, food: 250, fun: 120 }, goals: [{ name: 'Laptop', target: 900, saved: i % 900 }] } });
     await call('read-state', ip, jar, 'GET', '/api/me/state');
     await call('feed', ip, jar, 'GET', '/api/community/feed');

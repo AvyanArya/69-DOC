@@ -16,12 +16,12 @@ an independent penetration test. Automated checks passing does not make Lumera
 
 | | Count |
 |---|---|
-| Attacks run in the final pass | 55 |
-| Blocked | 53 |
-| Partial (limited, not closed) | 1 (sign-up enumeration, needs email verification) |
+| Attacks run in the final pass | 60 |
+| Blocked | 58 |
+| Partial (limited, not closed) | 1 (sign-up enumeration, only while email is off; closed once email is on) |
 | Informational | 1 (portal page itself is public; all its data is server-protected) |
 | Open vulnerabilities | **0** |
-| Findings fixed in this release | 10 (table below) |
+| Findings fixed in this release | 10, plus 3 protections added (table below) |
 
 The full per-attack table with evidence is generated into
 [`pentest-results.md`](pentest-results.md) on every run.
@@ -51,7 +51,7 @@ do not apply and were **not tested** (there is nothing to test). Instead:
 |---|---|---|---|---|---|
 | F-01 | **Admin takeover.** Any address in `ADMIN_EMAILS` became admin on sign-up; with no email verification, whoever registered the founder's address first owned the portal. | High | `POST /api/auth/signup`, log-in | **Fixed**: admin only via `scripts/make-admin.js` on the server or an existing admin; `ADMIN_EMAILS` ignored with a warning | B1 blocked; `launch.test.js` F-01 ×3 |
 | F-02 | Account deletion left the member's feedback and the contact email they typed. | Medium | `DELETE /api/me` | **Fixed**: feedback deleted in the same transaction; export now includes feedback | E1 blocked; F-02 test |
-| F-03 | Sign-up says when an email already has an account. | Medium | `POST /api/auth/signup` | **Mitigated**: answered at most 5×/network/hour, then a generic 429. Full fix needs email verification (P1) | A6 partial |
+| F-03 | Sign-up says when an email already has an account. | Medium | `POST /api/auth/signup` | **Fixed when email is on**: sign-up answers the same for every address and emails the owner; while email is off, answered at most 5×/network/hour | A6 partial (email off); launch.test "F-03 closed" (email on) |
 | F-04 | Oversized bodies reset the connection instead of a 413. | Low | request body reader | **Fixed**: clean 413 (also checks `Content-Length` up front) | D9, D14 blocked; F-04 test |
 | F-05 | `scryptSync` blocked every request while a password was hashed. | Medium (availability) | password hashing | **Fixed**: async scrypt with a capped queue and a 12-thread pool | F-05 test; load test |
 | F-06 | Two simultaneous sign-ups for one email gave a 500 (found by this audit; made more likely by F-05's fix). | Low | sign-up | **Fixed**: the unique-index race returns 409 | A18 blocked |
@@ -59,6 +59,14 @@ do not apply and were **not tested** (there is nothing to test). Instead:
 | F-08 | Stalled connections (slowloris) were checked only every 30 s. | Low | `server/index.js` | **Fixed**: checked every 5 s; 408 at ~19 s | D15 blocked |
 | F-09 | Under sign-up load, file reads queued behind hashing (home page 318 ms median). | Low (availability) | thread pool | **Fixed**: 16 ms median under the same load | load test |
 | F-10 | Privacy page header said figures stay in the browser and there is no server; figures are stored, encrypted, on the server. | Medium (legal/trust) | `privacy.html` header | **Fixed**: header now matches the policy text (policy body unchanged) | manual |
+
+### Protections added after the first report
+
+| ID | Protection | Tests |
+|---|---|---|
+| P-01 | **Email confirmation** at sign-up (on once Resend is configured): single-use 24-hour links, no session until confirmed | launch.test "VERIFY"; `scripts/qa/verify-flow-check.js` |
+| P-02 | **Two-step sign-in for admins** (TOTP), required in production; secret encrypted; codes rate limited and single use; server-side reset for a lost phone | launch.test "2FA" and RFC 6238 vector; pentest B11–B15; `scripts/qa/admin-2fa-check.js` |
+| P-03 | **Age check** at sign-up (`MIN_AGE`, default 16), birth date never stored | launch.test "AGE"; e2e "sign-up refuses someone under the minimum age" |
 
 ### Reproduction notes (fixed findings)
 
@@ -73,7 +81,7 @@ do not apply and were **not tested** (there is nothing to test). Instead:
 
 ## What was tested and blocked
 
-Summarised by area (55 checks; see `pentest-results.md` for evidence):
+Summarised by area (60 checks; see `pentest-results.md` for evidence):
 
 - **Authentication (19):** brute force from one and many addresses, forged
   `X-Forwarded-For`, log-in and reset enumeration, weak/common passwords,
@@ -81,7 +89,7 @@ Summarised by area (55 checks; see `pentest-results.md` for evidence):
   spam, invented reset tokens, reset links in production logs, Host-header
   poisoning of reset links, cookie flags, email capitals/spaces, double-submit
   sign-up, disabled accounts.
-- **Authorisation (10):** admin takeover, mass assignment of role, IDOR on
+- **Authorisation (15):** admin takeover, two-step sign-in (admin API before setup, password alone, code brute force, code replay, secret at rest), mass assignment of role, IDOR on
   figures and export, deleting others' posts and replies, overwriting others'
   goals, admin API as member and anonymous, self-promotion, emails or hashes in
   the feed/directory, minimal account fields.
@@ -101,9 +109,9 @@ Summarised by area (55 checks; see `pentest-results.md` for evidence):
 
 | Risk | Severity | Why it remains | Plan |
 |---|---|---|---|
-| Sign-up reveals registered emails (5/h per network) | Medium | Needs email verification | P1 with Resend |
-| No email verification; anyone can sign up with someone else's address | Medium | Email not configured | P1 |
-| No admin 2FA | Medium | Not built | P1: TOTP for admins |
+| Sign-up reveals registered emails (5/h per network) | Low | Only while email is off | Closes when Resend is configured (built) |
+| Accounts can use someone else's address | Low | Only while email is off | Closes when Resend is configured (built) |
+| Self-declared age | Medium | A month and year of birth can be typed wrong on purpose | Lawyer to confirm if stronger age assurance is needed |
 | CSP allows `'unsafe-inline'` scripts | Low–Medium | The build inlines scripts | P2: hashes/nonces in the build |
 | In-memory rate limits reset on restart and do not span instances | Low | Single instance by design | P3 with Redis when scaling out |
 | Admin portal HTML is publicly downloadable | Info | Contains no data or secrets; every API is server-checked | Optional: serve it only to admins |

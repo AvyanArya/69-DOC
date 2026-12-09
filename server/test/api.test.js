@@ -78,15 +78,15 @@ test('health and static files', async () => {
 });
 
 test('signup validates input and refuses duplicates', async () => {
-  let r = await alice('POST', '/api/auth/signup', { name: 'Alice', email: 'alice@example.com', password: 'short', consent: true });
+  let r = await alice('POST', '/api/auth/signup', { name: 'Alice', email: 'alice@example.com', password: 'short', consent: true, birthMonth: '2000-01' });
   assert.equal(r.status, 400);
   r = await alice('POST', '/api/auth/signup', { name: 'Alice', email: 'alice@example.com', password: 'correct horse battery', consent: false });
   assert.equal(r.status, 400);
-  r = await alice('POST', '/api/auth/signup', { name: 'Alice', email: 'alice@example.com', password: 'correct horse battery', consent: true });
+  r = await alice('POST', '/api/auth/signup', { name: 'Alice', email: 'alice@example.com', password: 'correct horse battery', consent: true, birthMonth: '2000-01' });
   assert.equal(r.status, 201);
   assert.equal(r.data.user.email, 'alice@example.com');
   assert.equal(r.data.user.isAdmin, false);
-  r = await anon('POST', '/api/auth/signup', { name: 'Again', email: 'ALICE@example.com', password: 'correct horse battery', consent: true });
+  r = await anon('POST', '/api/auth/signup', { name: 'Again', email: 'ALICE@example.com', password: 'correct horse battery', consent: true, birthMonth: '2000-01' });
   assert.equal(r.status, 409);
 });
 
@@ -102,7 +102,7 @@ test('state-changing calls need the CSRF header', async () => {
 test('login, me and logout', async () => {
   let r = await bob('POST', '/api/auth/login', { email: 'bob@example.com', password: 'whatever whatever' });
   assert.equal(r.status, 401);
-  r = await bob('POST', '/api/auth/signup', { name: 'Bob', email: 'bob@example.com', password: 'another long password', consent: true });
+  r = await bob('POST', '/api/auth/signup', { name: 'Bob', email: 'bob@example.com', password: 'another long password', consent: true, birthMonth: '2000-01' });
   assert.equal(r.status, 201);
   r = await bob('POST', '/api/auth/logout', {});
   assert.equal(r.status, 200);
@@ -176,7 +176,7 @@ test('admin routes are closed to members and open to admins', async () => {
   assert.equal(r.status, 403);
   r = await anon('GET', '/api/admin/overview');
   assert.equal(r.status, 401);
-  r = await boss('POST', '/api/auth/signup', { name: 'Boss', email: 'boss@example.com', password: 'boss password 123', consent: true });
+  r = await boss('POST', '/api/auth/signup', { name: 'Boss', email: 'boss@example.com', password: 'boss password 123', consent: true, birthMonth: '2000-01' });
   // Regression (admin takeover): an address in ADMIN_EMAILS must not make
   // whoever signs up with it an admin. Admin comes only from the server.
   assert.equal(r.data.user.isAdmin, false);
@@ -264,7 +264,7 @@ test('client error reports are accepted and size-limited', async () => {
 
 test('admin-issued reset links work once', async () => {
   const carol = client();
-  let r = await carol('POST', '/api/auth/signup', { name: 'Carol', email: 'carol@example.com', password: 'first password 1', consent: true });
+  let r = await carol('POST', '/api/auth/signup', { name: 'Carol', email: 'carol@example.com', password: 'first password 1', consent: true, birthMonth: '2000-01' });
   const id = r.data.user.id;
   r = await carol('POST', `/api/admin/users/${id}/reset-link`, {});
   assert.equal(r.status, 403, 'members cannot issue reset links');
@@ -283,7 +283,7 @@ test('admin-issued reset links work once', async () => {
 
 test('a member without a community profile gets profile: null', async () => {
   const dan = client();
-  await dan('POST', '/api/auth/signup', { name: 'Dan', email: 'dan@example.com', password: 'dan password 123', consent: true });
+  await dan('POST', '/api/auth/signup', { name: 'Dan', email: 'dan@example.com', password: 'dan password 123', consent: true, birthMonth: '2000-01' });
   const r = await dan('GET', '/api/community/profile');
   assert.equal(r.status, 200);
   assert.ok('profile' in r.data && r.data.profile === null);
@@ -291,7 +291,7 @@ test('a member without a community profile gets profile: null', async () => {
 
 test('plan waitlist: members join and leave, admins see the list', async () => {
   const erin = client();
-  await erin('POST', '/api/auth/signup', { name: 'Erin', email: 'erin@example.com', password: 'erin password 123', consent: true });
+  await erin('POST', '/api/auth/signup', { name: 'Erin', email: 'erin@example.com', password: 'erin password 123', consent: true, birthMonth: '2000-01' });
   let r = await erin('PUT', '/api/me/waitlist', { plan: 'Gold', on: true });
   assert.equal(r.status, 400, 'only known plans');
   r = await erin('PUT', '/api/me/waitlist', { plan: 'Pro', on: true });

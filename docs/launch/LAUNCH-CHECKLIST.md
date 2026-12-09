@@ -1,7 +1,10 @@
 # Lumera launch-readiness checklist (Deliverable D)
 
 **Verdict: not ready for a public launch yet; ready for a private, invited
-preview on staging.** The code-side security and reliability work is in good
+preview on staging.** Since the first version of this list, email
+confirmation, admin two-step sign-in, the age check, automatic encrypted
+backups and CI have been built; what remains is almost entirely accounts,
+keys and legal decisions. The code-side security and reliability work is in good
 shape (0 open findings in 55 attacks, 0 load-test errors). What blocks a public
 launch is mostly outside the code: legal identity, age rules, email, hosting,
 keys and the hero video licence. Each is listed below with who does it.
@@ -14,16 +17,16 @@ Legend: **You** = needs the founder (decision, account, payment or legal);
 | # | Task | Who | Notes |
 |---|---|---|---|
 | 1 | Decide the legal entity and jurisdiction; fill `[LEGAL ENTITY NAME]`, `[REGISTERED ADDRESS]`, `[COMPANY NUMBER]`, `[CONTACT EMAIL]` and the policy placeholders (country, data-protection contact, hosting region, response time, liability cap, retention periods) | You + lawyer | 12 `FILL(...)` placeholders in `legal-content.py`; 4 in the footer |
-| 2 | Set the **minimum age** and how it is checked (sign-up currently has no age question) | You + lawyer | UAE PDPL, plus UK GDPR/Children's Code if you serve UK users; then Code adds an age step |
+| 2 | Confirm the **minimum age** (`MIN_AGE`, now 16) and whether a typed date of birth is enough | You + lawyer | ✅ Age check built (month and year, never stored); change the number with one setting |
 | 3 | Legal review of privacy policy, terms and the "educational, not financial advice" wording for UAE (and UK if applicable) | Lawyer | Do not launch on self-written policies for a teen finance product |
 | 4 | Replace or license the **hero video** (streamed from a CloudFront address that isn't Lumera's) | You | Or turn it off: the page works without it |
 | 5 | Hosting: create the Render production service from `render.yaml`, a paid instance with a persistent disk | You | `DEPLOY.md` |
 | 6 | Generate the production `DATA_ENCRYPTION_KEY` and store it in **two** places (Render secrets and a password manager) | You | Losing it makes every member's figures unreadable, including backups |
-| 7 | Make the first admin with `node scripts/make-admin.js <email>` in Render's Shell | You | ✅ Admin takeover fixed; `ADMIN_EMAILS` no longer works |
+| 7 | Make the first admin with `node scripts/make-admin.js <email>` in Render's Shell, then set up two-step sign-in in the portal (an authenticator app on your phone) | You | ✅ Admin takeover fixed; ✅ admin two-step sign-in built and required in production |
 | 8 | Domain + HTTPS on Render; set `PUBLIC_URL`, `COOKIE_SECURE=true`, `TRUST_PROXY=true`, `APP_ENV=production` | You | `DEPLOY.md` §3 |
 | 9 | ✅ Fix admin takeover, deletion leftovers, 413, blocking hashing, sign-up race, portal escaping, slowloris, load queueing | Code | This release |
 | 10 | ✅ Remove "AI" claims for features that are rule-based; correct the privacy page header | Code | This release |
-| 11 | Off-host **backups**: schedule `scripts/backup.js` daily and copy to object storage (e.g. Backblaze B2/S3) | You (account) + Code | Script exists; scheduling and the copy do not |
+| 11 | Off-site **backups**: create a Backblaze B2 account, a private bucket and an application key; set `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET_ID` in Render | You | ✅ Daily automatic backups and the encrypted B2 upload are built; they need the keys |
 | 12 | Community moderation owner: who reads reports daily, and the response time | You | Portal has Reports and Hide & resolve |
 | 13 | Run `LAUNCH.md` "launch day" checks on the real domain | You | Phone + laptop, three browsers |
 
@@ -31,13 +34,13 @@ Legend: **You** = needs the founder (decision, account, payment or legal);
 
 | # | Task | Who | Notes |
 |---|---|---|---|
-| 14 | **Email** (Resend): domain verification (SPF/DKIM), `RESEND_API_KEY`, `MAIL_FROM` | You | Turns on password-reset emails |
-| 15 | **Email verification at sign-up**, then make sign-up answer the same way for new and existing addresses | Code (after 14) | Closes F-03 fully |
-| 16 | Admin two-factor sign-in (TOTP) | Code | Admin accounts are the highest-value target |
+| 14 | **Email** (Resend): domain verification (SPF/DKIM), `RESEND_API_KEY`, `MAIL_FROM` | You | Turns on password-reset emails **and** email confirmation at sign-up |
+| 15 | ✅ **Email confirmation at sign-up**, same answer for new and existing addresses | Code | Built; switches on with #14 |
+| 16 | ✅ Admin two-step sign-in (TOTP) | Code | Built; required in production |
 | 17 | Uptime monitor on `/api/health` (Better Stack free tier or UptimeRobot) with phone alerts | You | 10 minutes to set up |
 | 18 | Error tracking: Sentry free tier for the server and browser, PII scrubbing on | You + Code | Currently errors go to the server log and the portal's App errors tab |
 | 19 | Independent penetration test (or a student-rate one from a university security society) | You | This audit is internal |
-| 20 | Dependabot alerts on both repos | You | GitHub settings, 1 minute |
+| 20 | Dependabot alerts on both repos, and make sure GitHub Actions is allowed so `.github/workflows/ci.yml` runs on every push | You | ✅ CI workflow written |
 | 21 | Restore drill: restore a backup to staging and log in | You + Code | Untested backups are not backups |
 | 22 | Parental-consent flow, if the minimum age chosen in #2 is below the local age of digital consent | Code + lawyer | Depends on #2 |
 
@@ -58,6 +61,16 @@ Legend: **You** = needs the founder (decision, account, payment or legal);
 | 28 | Postgres + Redis when one instance is not enough | Load test shows headroom for thousands |
 | 29 | Connect a real AI model, only after the AI safety review (below) | |
 | 30 | Pro/Premium payments (Stripe), with auto-renewal disclosures and easy cancel | ship-legal §5 |
+
+## Policy updates the lawyer should make (not edited by us)
+
+The legal text was left unchanged on purpose. These new facts need adding:
+- Sign-up now asks for month and year of birth **only to check the minimum
+  age**; it is not stored (only that the check passed).
+- Email confirmation messages are sent through Resend once email is on.
+- **Backblaze B2** becomes a processor once backups go off-site (encrypted
+  copies; name the region you pick).
+- Admin two-step sign-in stores an encrypted authenticator secret for admins.
 
 ## Privacy, compliance and younger users
 
@@ -87,7 +100,7 @@ code already does.
   translation, CloudFront, logo services).
 
 **Gaps for younger users:**
-- No age question at sign-up (P0 #2) and no parental consent (P1 #22).
+- ✅ Age check at sign-up (16 until confirmed, P0 #2); no parental consent flow (P1 #22), only needed if the age goes below the local age of digital consent.
 - Community lets members post publicly to other members: needs a named
   moderator and response time (P0 #12) and, for under-18s, consider turning
   community off or limiting it to listed-only profiles.
@@ -104,7 +117,7 @@ code already does.
 | HTTPS + headers | ✅ HSTS, CSP, frame, referrer, permissions, COOP headers from the server |
 | Rollback | Render rollback to the previous deploy; migrations only move forward |
 | Migrations | ✅ run on start, recorded, transactional; never run against production by hand |
-| Backups | Script ✅; scheduling and off-host copy ❌ (P0 #11) |
+| Backups | ✅ automatic daily + **Back up now** in the portal; encrypted off-site copy ✅ built, needs B2 keys (P0 #11) |
 | Monitoring | Health endpoint ✅; uptime and error tracking ❌ (P1 #17, #18) |
 | Disaster recovery | Restore steps in `BACKEND.md`; drill not done (P1 #21) |
 | Dependencies | ✅ server has none; build tools have 0 known vulnerabilities (`npm audit`) |

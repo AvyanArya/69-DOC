@@ -103,9 +103,18 @@ async function step(name, fn) {
       await page.fill('input[name=name]', 'E2E Member');
       await page.fill('input[name=email]', email);
       await page.fill('input[name=new-password]', 'password123');
+      await page.selectOption('select[aria-label="Birth month"]', '03');
+      await page.selectOption('select[aria-label="Birth year"]', '2004');
       await page.check('input[type=checkbox]');
       await page.click('button:has-text("Create account")');
       await page.getByText('too easy to guess').waitFor({ timeout: 5000 });
+    });
+    await step('sign-up refuses someone under the minimum age', async () => {
+      await page.fill('input[name=new-password]', password);
+      await page.selectOption('select[aria-label="Birth year"]', String(new Date().getFullYear() - 14));
+      await page.click('button:has-text("Create account")');
+      await page.getByText('is for people aged 16 and over').waitFor({ timeout: 5000 });
+      await page.selectOption('select[aria-label="Birth year"]', '2004');
     });
     await step('sign up with a good password opens the questionnaire', async () => {
       await page.fill('input[name=new-password]', password);
@@ -217,7 +226,9 @@ async function step(name, fn) {
       const ap = await actx.newPage(); watch(ap, 'admin');
       await ap.goto(base + '/app.html#/signup');
       await ap.fill('input[name=name]', 'Admin'); await ap.fill('input[name=email]', 'admin@e2e.test');
-      await ap.fill('input[name=new-password]', 'admin long password'); await ap.check('input[type=checkbox]');
+      await ap.fill('input[name=new-password]', 'admin long password');
+      await ap.selectOption('select[aria-label="Birth month"]', '07'); await ap.selectOption('select[aria-label="Birth year"]', '1999');
+      await ap.check('input[type=checkbox]');
       await ap.click('button:has-text("Create account")');
       await ap.waitForFunction(() => location.hash.startsWith('#/onboarding'), null, { timeout: 8000 });
       // Signing up with the address is not enough: admin is granted on the server.

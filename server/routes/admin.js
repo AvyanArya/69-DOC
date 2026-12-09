@@ -4,7 +4,7 @@ const { fail, send, readJson, str, intId } = require('../http');
 const { readConfig, CONFIG_KEYS } = require('./public');
 const { newToken, tokenId } = require('../security');
 
-function register(router, { db, config, requireAdmin, companies, audit, mailer }) {
+function register(router, { db, config, requireAdmin, companies, audit, mailer, backups }) {
   const n = (sql, ...a) => db.prepare(sql).get(...a).n;
 
   router.get('/api/admin/overview', requireAdmin, async (ctx) => {
@@ -22,10 +22,19 @@ function register(router, { db, config, requireAdmin, companies, audit, mailer }
       companies: n('SELECT COUNT(*) AS n FROM companies'),
       companiesMissing: n("SELECT COUNT(*) AS n FROM companies WHERE status = 'missing'"),
       openFeedback: n("SELECT COUNT(*) AS n FROM feedback WHERE status = 'open'"),
-      server: { env: config.APP_ENV, mail: mailer.enabled, feedback: config.FEEDBACK_ENABLED, sitePassword: !!config.SITE_PASSWORD },
+      server: { env: config.APP_ENV, mail: mailer.enabled, feedback: config.FEEDBACK_ENABLED, sitePassword: !!config.SITE_PASSWORD,
+        backups: backups ? { every: config.BACKUP_EVERY_HOURS, last: backups.status.last, offsite: backups.status.offsite, lastOffsite: backups.status.lastOffsite, error: backups.status.error } : null },
       waitlist: db.prepare('SELECT plan, COUNT(*) AS n FROM waitlist GROUP BY plan').all()
         .reduce((o, r) => { o[r.plan] = r.n; return o; }, {}),
     });
+  });
+
+  // "Back up now" from the portal; the same snapshot the schedule takes.
+  router.post('/api/admin/backup', requireAdmin, async (ctx) => {
+    const snap = await backups.run();
+    if (!snap) fail(500, 'The backup failed: ' + (backups.status.error || 'unknown error'));
+    audit(ctx.user.id, 'backup.run', `${snap.users} accounts`);
+    send(ctx.res, 200, { ok: true, at: backups.status.last, users: snap.users, offsite: backups.status.offsite, lastOffsite: backups.status.lastOffsite });
   });
 
   // Who asked to hear when a paid plan launches (there is no mail service;

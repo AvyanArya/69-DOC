@@ -177,6 +177,28 @@ const MIGRATIONS = [
   );
   CREATE INDEX feedback_status ON feedback(status, created_at DESC);
   `,
+  // 5: launch hardening. Email verification (enforced only for accounts made
+  // while email was on), proof of consent and age check (no birth date kept),
+  // and two-step sign-in (TOTP) for admins. The TOTP secret is encrypted.
+  `
+  ALTER TABLE users ADD COLUMN email_verified_at INTEGER;
+  ALTER TABLE users ADD COLUMN verify_required INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN consent_at INTEGER;
+  ALTER TABLE users ADD COLUMN age_checked INTEGER;
+  ALTER TABLE users ADD COLUMN totp_secret BLOB;
+  ALTER TABLE users ADD COLUMN totp_enabled_at INTEGER;
+  ALTER TABLE users ADD COLUMN totp_last_step INTEGER;
+
+  CREATE TABLE email_tokens (
+    id         TEXT PRIMARY KEY,               -- sha256 of the token in the link
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind       TEXT NOT NULL CHECK (kind IN ('verify')),
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    used_at    INTEGER
+  );
+  CREATE INDEX email_tokens_user ON email_tokens(user_id);
+  `,
 ];
 
 function open(file) {
@@ -217,4 +239,15 @@ function setRole(db, email, role) {
   return { ...u, role };
 }
 
-module.exports = { open, MIGRATIONS, setRole };
+// Recovery when an admin loses their authenticator: turns two-step sign-in off
+// for that account, from the server only (scripts/make-admin.js --reset-2fa).
+function resetTotp(db, email) {
+  const u = db.prepare('SELECT id, email FROM users WHERE email = ?').get(String(email).trim());
+  if (!u) return null;
+  db.prepare('UPDATE users SET totp_secret = NULL, totp_enabled_at = NULL, totp_last_step = NULL WHERE id = ?').run(u.id);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  db.prepare('INSERT INTO audit_log (actor_id, action, target, at) VALUES (NULL, ?, ?, ?)').run('cli.reset-2fa', u.email, Date.now());
+  return u;
+}
+
+module.exports = { open, MIGRATIONS, setRole, resetTotp };

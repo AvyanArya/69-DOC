@@ -60,7 +60,7 @@ const AUDIT = () => {
   const srv = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, env, stdio: 'ignore' });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/api/health')).ok) break; } catch (e) { /* */ } await sleep(100); }
   const r = await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'X-Lumera': '1', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name: 'Admin Example', email: 'admin@resp.test', password: 'admin long password', consent: true }) });
+    body: JSON.stringify({ name: 'Admin Example', email: 'admin@resp.test', password: 'admin long password', consent: true, birthMonth: '2000-01' }) });
   const adminCookie = (r.headers.get('set-cookie') || '').split(';')[0].split('=')[1];
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'make-admin.js'), 'admin@resp.test'], { env });
 

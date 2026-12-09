@@ -35,7 +35,7 @@ SQLite, migrations in `server/db.js`, applied in order and recorded in
 
 | Table | Holds | Notes |
 |---|---|---|
-| `users` | email (unique, case-insensitive), name, scrypt hash, role, status | role `user`/`admin`; admin only via `scripts/make-admin.js` or an existing admin |
+| `users` | email (unique, case-insensitive), name, scrypt hash, role, status; `consent_at`, `age_checked` (the minimum age passed, never the birth date), `email_verified_at`, `verify_required`; encrypted `totp_secret`, `totp_enabled_at`, `totp_last_step` | role `user`/`admin`; admin only via `scripts/make-admin.js` or an existing admin |
 | `sessions` | sha256 of the cookie token, user, expiry | raw tokens are never stored |
 | `user_state` | the member's figures, goals, subscriptions | **AES-256-GCM encrypted** blob, whitelisted keys only, 512 KB cap |
 | `community_profiles`, `posts`, `replies`, `post_likes`, `connections` | community | cascades on account deletion |
@@ -43,6 +43,7 @@ SQLite, migrations in `server/db.js`, applied in order and recorded in
 | `feedback` | team-preview feedback | deleted with the account since this release |
 | `waitlist` | Pro/Premium "notify me" | |
 | `password_resets` | sha256 of reset tokens, expiry, used_at | single use, 60 min |
+| `email_tokens` | sha256 of email-confirmation tokens | single use, 24 h (migration 5) |
 | `companies` | subscription-logo cache | |
 | `app_config` | feature flags and portal content | |
 | `audit_log` | admin actions and CLI role changes | |
@@ -59,11 +60,12 @@ ones return only a `requestId`.
 | Area | Endpoints | Access |
 |---|---|---|
 | Public | `GET health`, `GET config`, `GET companies/resolve`, `GET companies/logo[/:key]`, `POST reports/error` | anyone (rate limited) |
-| Auth | `POST auth/signup`, `auth/login`, `auth/logout`, `auth/forgot`, `auth/reset`; `GET auth/session`, `auth/me` | anyone; limits per address and per email |
+| Auth | `POST auth/signup`, `auth/login`, `auth/logout`, `auth/forgot`, `auth/reset`, `auth/verify`, `auth/resend-verification`; `GET auth/session`, `auth/me` | anyone; limits per address and per email |
+| Two-step | `POST auth/2fa/setup`, `auth/2fa/enable` | signed-in admin |
 | Me | `GET/PUT me/state`, `GET/PUT me/waitlist`, `GET me/export`, `PUT me/password`, `DELETE me` | signed-in member, own data only (no ids in these routes) |
 | Community | `GET/PUT community/profile`, `GET stats`, `GET feed`, `POST posts`, `DELETE posts/:id`, `POST posts/:id/like`, `GET/POST posts/:id/replies`, `DELETE replies/:id`, `POST report`, `GET members`, `GET connections`, `POST connections/:id` | signed-in member; delete only your own (admins any) |
 | Feedback | `POST feedback` | anyone while `FEEDBACK_ENABLED` (off in production) |
-| Admin | `overview`, `waitlist`, `users` (+ `PATCH/DELETE :id`, `POST :id/reset-link`), `posts`, `reports`, `companies`, `config`, `feedback`, `audit` | role `admin`, checked on the server for every call |
+| Admin | `overview`, `backup` (POST, back up now), `waitlist`, `users` (+ `PATCH/DELETE :id`, `POST :id/reset-link`), `posts`, `reports`, `companies`, `config`, `feedback`, `audit` | role `admin`, checked on the server for every call |
 
 ## 4. Authentication
 
@@ -79,7 +81,15 @@ ones return only a `requestId`.
   answered at most 5 times per network per hour.
 - Admin: never from an email address. `node scripts/make-admin.js <email>`
   on the server, or **Make admin** by an existing admin in the portal.
-- Not yet: email verification at sign-up (needs Resend configured), 2FA for admins.
+- **Age:** sign-up asks for month and year of birth and refuses anyone under
+  `MIN_AGE` (default 16). Only the fact that the check passed is stored.
+- **Email confirmation:** switches on by itself once email (Resend) is
+  configured. New accounts confirm their address from a single-use 24-hour
+  link before they can sign in, and sign-up answers the same way for new and
+  already-registered addresses (the owner gets an email instead).
+- **Two-step sign-in (TOTP)** for admins, required in production
+  (`REQUIRE_ADMIN_2FA`): any authenticator app; the secret is encrypted at rest;
+  codes are rate limited and can't be replayed. Lost phone: `make-admin.js <email> --reset-2fa`.
 
 ## 5. Environment variables (names only)
 
@@ -88,7 +98,9 @@ ones return only a `requestId`.
 `COOKIE_SECURE`, `TRUST_PROXY`, `LOGO_DEV_SECRET_KEY`, `LOGO_DEV_PUBLISHABLE_KEY`,
 `BRANDFETCH_CLIENT_ID`, `LOGO_LOOKUPS`, `RESEND_API_KEY`, `MAIL_FROM`,
 `SUPPORT_EMAIL`, `SITE_PASSWORD`, `NOINDEX`, `FEEDBACK_ENABLED`,
-`SERVE_PREVIEWS`, `LOG_REQUESTS`, `UV_THREADPOOL_SIZE` (defaults to 12).
+`SERVE_PREVIEWS`, `LOG_REQUESTS`, `UV_THREADPOOL_SIZE` (defaults to 12), `MIN_AGE`,
+`REQUIRE_ADMIN_2FA`, `BACKUP_EVERY_HOURS`, `BACKUP_KEEP`, `B2_KEY_ID`,
+`B2_APPLICATION_KEY`, `B2_BUCKET_ID`.
 `ADMIN_EMAILS` is retired and ignored (the server warns if it is set).
 
 ## 6. Third-party services
@@ -96,7 +108,8 @@ ones return only a `requestId`.
 | Service | What it receives | When |
 |---|---|---|
 | Render (hosting) | everything the server stores | always, once deployed |
-| Resend (email) | member's email and name, reset link | password reset (not configured yet) |
+| Resend (email) | member's email and name, reset and confirmation links | password reset and email confirmation (not configured yet) |
+| Backblaze B2 | the database file, **encrypted** with `DATA_ENCRYPTION_KEY` before upload | daily off-site backup (not configured yet) |
 | open.er-api.com | nothing personal | currency rates |
 | MyMemory / Google Translate | interface text only | when a member picks another language (can be switched off) |
 | Amazon CloudFront | visitor IP | home-page background video (**not our licence yet**, see LAUNCH.md) |
@@ -117,9 +130,12 @@ site (`gh-pages` branch) is the offline single-file demo only. Full steps: `DEPL
 
 | Command | What it runs | Result on this branch |
 |---|---|---|
-| `npm test` | 37 API, security and regression tests (node:test) | 37/37 pass |
-| `CHROMIUM_PATH=… npm run e2e` | 47 browser checks incl. 390/1440 px layouts and axe-core | 47/47 pass |
-| `node security/pentest.js` | 55 attacks on a throwaway server; writes `docs/launch/pentest-results.md` | 53 blocked, 1 partial, 1 info, 0 open |
+| `npm test` | 43 API, security and regression tests (node:test), incl. the RFC 6238 test vector | 43/43 pass |
+| `CHROMIUM_PATH=… npm run e2e` | 48 browser checks incl. the age check, 390/1440 px layouts and axe-core | 48/48 pass |
+| `node security/pentest.js` | 60 attacks on a throwaway server; writes `docs/launch/pentest-results.md` | 58 blocked, 1 partial, 1 info, 0 open |
+| `node scripts/qa/admin-2fa-check.js` | admin two-step setup and sign-in in a browser | 6/6 |
+| `node scripts/qa/verify-flow-check.js` | email confirmation in a browser (email stubbed) | 6/6 |
+| GitHub Actions (`.github/workflows/ci.yml`) | all of the above on every push | runs once Actions is enabled for the repo |
 | `node scripts/qa/admin-check.js` | every admin-portal tab as a real admin | 12/12 tabs, no errors |
 | `node scripts/qa/load-test.js 1000 50` | 1,000 members, 50 at once | 0 errors; see section 10 |
 | `node scripts/qa/responsive.js` | site, app and portal at 13 screen sizes | see RESPONSIVE section of the comparison |
@@ -131,9 +147,15 @@ site (`gh-pages` branch) is the offline single-file demo only. Full steps: `DEPL
 keeps the newest 14 (`KEEP=` to change). The snapshot is still encrypted;
 restoring needs the same `DATA_ENCRYPTION_KEY`, which must be stored separately
 (password manager plus the host's secret store). Restore: stop the server,
-replace `DATA_DIR/lumera.db`, delete the `-wal`/`-shm` files, start. Off-host
-copies are not automated yet (P1 in the checklist): schedule the script with a
-Render cron job and copy the file to object storage.
+replace `DATA_DIR/lumera.db`, delete the `-wal`/`-shm` files, start.
+
+**Automatic:** the server snapshots itself every `BACKUP_EVERY_HOURS` (24 in
+production) into `DATA_DIR/backups`, keeps `BACKUP_KEEP`, and the portal shows
+the last backup with a **Back up now** button. With the three `B2_*` values
+set, each snapshot is encrypted with `DATA_ENCRYPTION_KEY` and uploaded to a
+private Backblaze B2 bucket (`lumera/<env>/lumera-<time>.db.enc`). To restore
+one: download it, run `DATA_ENCRYPTION_KEY=… node scripts/decrypt-backup.js
+file.db.enc lumera.db`, then follow the steps above.
 
 ## 10. Capacity (measured)
 

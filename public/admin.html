@@ -195,9 +195,23 @@ button:active{ transform:scale(.97); }
         <input id="gEmail" type="email" autocomplete="username" required/></div>
       <div class="field"><label class="fl" for="gPass">Password</label>
         <input id="gPass" type="password" autocomplete="current-password" required/></div>
+      <div class="field" id="gCodeRow" hidden><label class="fl" for="gCode">Code from your authenticator app</label>
+        <input id="gCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456"/></div>
       <p class="err" id="gErrS" role="alert"></p>
       <button class="btn gold" id="gBtn" type="submit" style="width:100%; justify-content:center; margin-top:6px;">Sign in</button>
-      <p class="note">Only accounts with the admin role can open the portal. Admin roles are granted from this portal or with <code>ADMIN_EMAILS</code> on the server.</p>
+      <p class="note">Only accounts with the admin role can open the portal. Admin roles are granted from this portal or with <code>node scripts/make-admin.js</code> on the server.</p>
+    </form>
+
+    <!-- Two-step sign-in setup: shown when the server requires it and it is not on yet. -->
+    <form id="gate2fa" hidden onsubmit="event.preventDefault(); enable2fa();" novalidate>
+      <p class="note" style="margin-top:0">Admin accounts need two-step sign-in. Open an authenticator app (Google Authenticator, 1Password, Authy, Microsoft Authenticator), add an account, and enter this key:</p>
+      <p id="g2Secret" style="font:600 15px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.08em;word-break:break-all;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px;padding:10px 12px;user-select:all"></p>
+      <p class="note"><a id="g2Link" href="#">Open in an authenticator app on this device</a></p>
+      <div class="field"><label class="fl" for="g2Code">Then type the 6-digit code it shows</label>
+        <input id="g2Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456"/></div>
+      <p class="err" id="g2Err" role="alert"></p>
+      <button class="btn gold" id="g2Btn" type="submit" style="width:100%; justify-content:center; margin-top:6px;">Turn on two-step sign-in</button>
+      <p class="note">Lost your phone later? Run <code>node scripts/make-admin.js &lt;email&gt; --reset-2fa</code> on the server.</p>
     </form>
 
   </div>
@@ -1367,12 +1381,13 @@ function previewApi(method, path){
   const u = new URL(path, 'http://x'); const p = u.pathname;
   if(method !== 'GET'){
     if(p === '/api/auth/login' || p === '/api/auth/logout') return { user:EX.user, ok:true };
+    if(p === '/api/admin/backup') return { ok:true, at:Date.now(), users:4, offsite:false, lastOffsite:null };
     if(/reset-link$/.test(p)) return { path:'/app.html#/reset?token=example-only', expiresAt:NOWMS+3600e3 };
     toast('Preview only: example data, nothing is saved.'); return { ok:true, company:EX.companies[0] };
   }
   if(p === '/api/health') return { ok:true, service:'lumera', version:'preview', time:NOWMS };
   if(p === '/api/auth/me' || p === '/api/auth/session') return { user:EX.user };
-  if(p === '/api/admin/overview') return { openFeedback:2, server:{ env:'preview', mail:false, feedback:true, sitePassword:true }, users:4, admins:1, disabled:1, activeThisWeek:3, onboarded:3, posts:2, hiddenPosts:0, openReports:1, openErrors:1, companies:3, companiesMissing:1, waitlist:{ Pro:12, Premium:5 } };
+  if(p === '/api/admin/overview') return { openFeedback:2, server:{ env:'preview', mail:false, feedback:true, sitePassword:true, backups:{ every:24, last:Date.now()-3*3600e3, offsite:false, lastOffsite:null, error:null } }, users:4, admins:1, disabled:1, activeThisWeek:3, onboarded:3, posts:2, hiddenPosts:0, openReports:1, openErrors:1, companies:3, companiesMissing:1, waitlist:{ Pro:12, Premium:5 } };
   if(p === '/api/admin/users') return { users:EX.users, more:false };
   if(p === '/api/admin/posts') return { posts:EX.posts };
   if(p === '/api/admin/reports') return { reports: u.searchParams.get('status') === 'resolved' ? [] : EX.reports[u.searchParams.get('kind') === 'error' ? 'error' : 'member'] };
@@ -1398,7 +1413,7 @@ const API = {
       const err = new Error((data && data.error) || ('The server returned ' + res.status + '.'));
       err.status = res.status; err.code = data && data.code;
       if(res.status === 401 && MODE === 'server' && ME) sessionEnded('Your session has ended. Sign in again to continue.');
-      if(res.status === 403 && err.code !== 'csrf' && MODE === 'server' && ME) sessionEnded('This account no longer has admin access.');
+      if(res.status === 403 && err.code !== 'csrf' && err.code !== 'setup_2fa' && MODE === 'server' && ME) sessionEnded('This account no longer has admin access.');
       throw err;
     }
     return data;
@@ -1481,11 +1496,14 @@ async function signIn(){
   const email = document.getElementById('gEmail').value.trim();
   const password = document.getElementById('gPass').value;
   const err = document.getElementById('gErrS'), btn = document.getElementById('gBtn');
+  const codeRow = document.getElementById('gCodeRow');
+  const code = document.getElementById('gCode').value.replace(/\s/g, '');
   err.textContent = '';
   if(!email || !password){ err.textContent = 'Enter your email and password.'; return; }
+  if(!codeRow.hidden && !/^\d{6}$/.test(code)){ err.textContent = 'Enter the 6-digit code from your authenticator app.'; return; }
   btn.disabled = true; btn.textContent = 'Signing in…';
   try{
-    const r = await API.post('/api/auth/login', { email, password });
+    const r = await API.post('/api/auth/login', codeRow.hidden ? { email, password } : { email, password, code });
     if(!r.user || r.user.role !== 'admin'){
       await API.post('/api/auth/logout').catch(()=>{});
       err.textContent = 'This account does not have admin access.';
@@ -1494,13 +1512,53 @@ async function signIn(){
     document.getElementById('gPass').value = '';
     await enterServer(r.user);
   }catch(e){
-    err.textContent = e.status === 401 ? 'That email and password do not match an account.' : e.message;
-  }finally{ btn.disabled = false; btn.textContent = 'Sign in'; }
+    if(e.code === 'totp_required'){ codeRow.hidden = false; document.getElementById('gCode').focus(); err.textContent = ''; }
+    else if(e.code === 'totp_invalid') err.textContent = e.message;
+    else err.textContent = e.status === 401 ? 'That email and password do not match an account.' : e.message;
+  }finally{ btn.disabled = false; btn.textContent = codeRow.hidden ? 'Sign in' : 'Confirm code'; }
+}
+// The server requires two-step sign-in for admins and this one has not set it
+// up: show the key, then switch it on with a code from their app.
+async function start2fa(){
+  document.getElementById('gateServer').hidden = true;
+  document.getElementById('gate2fa').hidden = false;
+  gateMsg('One more step before the portal opens.');
+  try{
+    const r = await API.post('/api/auth/2fa/setup');
+    document.getElementById('g2Secret').textContent = r.secret.replace(/(.{4})/g, '$1 ').trim();
+    document.getElementById('g2Link').href = r.uri;
+    setTimeout(()=>document.getElementById('g2Code').focus(), 50);
+  }catch(e){ document.getElementById('g2Err').textContent = e.message; }
+}
+async function enable2fa(){
+  const code = document.getElementById('g2Code').value.replace(/\s/g, '');
+  const err = document.getElementById('g2Err'), btn = document.getElementById('g2Btn');
+  if(!/^\d{6}$/.test(code)){ err.textContent = 'Type the 6-digit code from your authenticator app.'; return; }
+  btn.disabled = true; err.textContent = '';
+  try{
+    await API.post('/api/auth/2fa/enable', { code });
+    document.getElementById('gate2fa').hidden = true;
+    document.getElementById('gateServer').hidden = false;
+    toast('Two-step sign-in is on. You will need a code each time you sign in.');
+    await enterServer(ME);
+  }catch(e){ err.textContent = e.message; }
+  finally{ btn.disabled = false; }
+}
+async function backupNow(btn){
+  btn.disabled = true; btn.textContent = 'Backing up…';
+  try{
+    const r = await API.post('/api/admin/backup');
+    toast(`Backed up ${r.users} accounts` + (r.offsite ? ' and copied off-site.' : '. Add Backblaze B2 keys for an off-site copy.'));
+    render();
+  }catch(e){ toast(e.message, true); }
+  finally{ btn.disabled = false; btn.textContent = 'Back up now'; }
 }
 async function enterServer(user){
   ME = user; CURRENT_ROLE = 'admin';
   try{ await loadServerConfig(); }
-  catch(e){ ME = null; CURRENT_ROLE = null; document.getElementById('gErrS').textContent = e.message; return; }
+  catch(e){
+    if(e.code === 'setup_2fa'){ await start2fa(); return; }
+    ME = null; CURRENT_ROLE = null; document.getElementById('gErrS').textContent = e.message; return; }
   showApp();
   refreshCounts();
 }
@@ -1576,6 +1634,13 @@ function renderOverview(){
             <span class="pill ${o.server.mail ? 'live' : 'unp'}">Email ${o.server.mail ? 'on' : 'off'}</span>
             <span class="pill">${o.server.feedback ? 'Feedback button on' : 'Feedback button off'}</span>
             <span class="pill">${o.server.sitePassword ? 'Site password on' : 'No site password'}</span></div>` : ''}
+          ${o.server && o.server.backups ? (()=>{ const b = o.server.backups;
+            const when = b.last ? 'Last backup ' + escapeHtml(fmtWhen(b.last)) : (b.every ? 'First backup runs a minute after start' : 'Automatic backups off');
+            return `<div class="toolbar" style="margin-top:8px">
+              <span class="pill ${b.error ? 'unp' : b.last ? 'live' : ''}">${b.error ? 'Backup failed' : when}</span>
+              <span class="pill ${b.offsite ? (b.lastOffsite ? 'live' : '') : 'unp'}">${b.offsite ? (b.lastOffsite ? 'Off-site copy ' + escapeHtml(fmtWhen(b.lastOffsite)) : 'Off-site on') : 'No off-site copy'}</span>
+              <span class="grow"></span><button class="btn sm" onclick="backupNow(this)">Back up now</button></div>
+              ${b.error ? `<p class="muted" style="margin:6px 0 0;font-size:12.5px;color:#FDA4AF">${escapeHtml(b.error)}</p>` : ''}`; })() : ''}
           <p class="muted" style="margin:10px 0 0;font-size:13px;">${o.server && !o.server.mail ? 'Email is off, so members cannot reset their own password: issue reset links from Accounts. ' : ''}See BACKEND.md for configuration.</p>
         </div>
         <div class="card"><div class="eyebrow">Plan waitlist</div>
