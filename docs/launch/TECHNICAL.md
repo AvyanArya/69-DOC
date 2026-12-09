@@ -135,7 +135,7 @@ site (`gh-pages` branch) is the offline single-file demo only. Full steps: `DEPL
 | `node security/pentest.js` | 60 attacks on a throwaway server; writes `docs/launch/pentest-results.md` | 58 blocked, 1 partial, 1 info, 0 open |
 | `node scripts/qa/admin-2fa-check.js` | admin two-step setup and sign-in in a browser | 6/6 |
 | `node scripts/qa/verify-flow-check.js` | email confirmation in a browser (email stubbed) | 6/6 |
-| GitHub Actions (`.github/workflows/ci.yml`) | all of the above on every push | runs once Actions is enabled for the repo |
+| GitHub Actions (`.github/workflows/lumera-ci.yml`) | all of the above on every push | runs once Actions is enabled for the repo |
 | `node scripts/qa/admin-check.js` | every admin-portal tab as a real admin | 12/12 tabs, no errors |
 | `node scripts/qa/load-test.js 1000 50` | 1,000 members, 50 at once | 0 errors; see section 10 |
 | `node scripts/qa/responsive.js` | site, app and portal at 13 screen sizes | see RESPONSIVE section of the comparison |

@@ -40,7 +40,7 @@ Legend: **You** = needs the founder (decision, account, payment or legal);
 | 17 | Uptime monitor on `/api/health` (Better Stack free tier or UptimeRobot) with phone alerts | You | 10 minutes to set up |
 | 18 | Error tracking: Sentry free tier for the server and browser, PII scrubbing on | You + Code | Currently errors go to the server log and the portal's App errors tab |
 | 19 | Independent penetration test (or a student-rate one from a university security society) | You | This audit is internal |
-| 20 | Dependabot alerts on both repos, and make sure GitHub Actions is allowed so `.github/workflows/ci.yml` runs on every push | You | ✅ CI workflow written |
+| 20 | Dependabot alerts on both repos, and make sure GitHub Actions is allowed so `.github/workflows/lumera-ci.yml` runs on every push | You | ✅ CI workflow written |
 | 21 | Restore drill: restore a backup to staging and log in | You + Code | Untested backups are not backups |
 | 22 | Parental-consent flow, if the minimum age chosen in #2 is below the local age of digital consent | Code + lawyer | Depends on #2 |
 

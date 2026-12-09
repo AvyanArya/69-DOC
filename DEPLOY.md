@@ -10,6 +10,13 @@ Railway or a VPS (see the end).
 > there would be no accounts, no saved figures, no community and no admin.
 > The hosted app shows "We can't reach Lumera" without the server, by design.
 
+> **New in the launch candidate.** Render will also ask for `B2_KEY_ID`,
+> `B2_APPLICATION_KEY` and `B2_BUCKET_ID` (Backblaze B2, for encrypted off-site
+> backups; leave blank until you have them). After you make yourself admin with
+> `scripts/make-admin.js`, the portal asks you to set up two-step sign-in with
+> an authenticator app (required in production). Once `RESEND_API_KEY` and
+> `MAIL_FROM` are set, new members confirm their email before signing in.
+
 ## Environments
 
 | | Staging (team preview) | Production (public) |

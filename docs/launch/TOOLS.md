@@ -33,7 +33,7 @@ recommendation.
 |---|---|---|---|---|---|
 | Keep: Node built-ins only | No runtime dependencies | Smallest attack surface; nothing to patch at runtime | Free | — | ✅ keep |
 | Render (current plan) | Hosting with disks, health checks, rollbacks | Already configured in `render.yaml`; Vercel suits static sites but not a long-running server with a SQLite disk | Paid (starter ~$7/mo + disk) | S | **Yes** |
-| Render Cron Job | Scheduled tasks | Run `scripts/backup.js` daily | Paid (small) | S | **Yes** |
+| Built-in scheduled backups | Daily snapshot from inside the server | ✅ built (`BACKUP_EVERY_HOURS`); no cron service needed | Free | done | ✅ |
 
 ## 4. Database management
 
@@ -41,15 +41,15 @@ recommendation.
 |---|---|---|---|---|---|
 | SQLite (current) | Embedded database | Measured: 1,000 members in 20 s with no errors on 4 cores | Free | — | ✅ keep |
 | Litestream | Continuous SQLite replication to S3/B2 | Point-in-time recovery instead of daily snapshots | Free + storage | M | P1 alternative to cron backups |
-| Backblaze B2 / S3 | Off-host backup storage | Backups on the same disk die with the disk | Free tier / cheap | S | **Yes** |
+| Backblaze B2 | Off-site backup storage | ✅ upload built (encrypted copies); needs an account and key | Free tier (10 GB) | S | **Yes** |
 | Postgres (Neon/Supabase) | Managed database | Only when one instance is not enough | Free tier | L | No (P3) |
 
 ## 5. Authentication and security
 
 | Tool | What it does | Why | Cost | Effort | Before launch? |
 |---|---|---|---|---|---|
-| Resend | Transactional email | Password resets and sign-up verification (closes enumeration and fake sign-ups); code already integrated | Free tier (3k/mo) | S | **Yes** |
-| TOTP 2FA for admins (node:crypto, no library) | Second factor | Protects the portal | Free | M | P1 |
+| Resend | Transactional email | Password resets and sign-up verification (closes enumeration and fake sign-ups); code integrated, including email confirmation at sign-up | Free tier (3k/mo) | S | **Yes** |
+| TOTP 2FA for admins (node:crypto, no library) | Second factor | ✅ built (`server/totp.js`), required in production | Free | done | ✅ |
 | `security/pentest.js` | Repeatable attack run | ✅ added; run before every release | Free | done | ✅ |
 | Dependabot | Dependency alerts | Build tools only, still worth it | Free | S | P1 |
 | External pen test | Independent check | Internal audit is not independent | Paid (or student society) | — | P1 |
@@ -80,7 +80,7 @@ recommendation.
 | node:test (37 API, security and regression tests) | ✅ in use; Vitest not needed (no bundler) |
 | Playwright (47 browser checks, axe-core, admin check, responsive sweep, XSS checks) | ✅ in use |
 | Load test (`scripts/qa/load-test.js`) | ✅ added |
-| GitHub Actions running `npm run check` and e2e on every push | P1: needs a workflow file and Actions minutes (free for private repos up to a limit) |
+| GitHub Actions (`.github/workflows/lumera-ci.yml`) | ✅ in use: build check, tests, e2e, Docker build, and now the attack run, the admin two-step and email-confirmation flows, and `npm audit` |
 
 ## 9. Deployment and DevOps
 

@@ -4,11 +4,12 @@ name: Lumera CI
 #   1. public/ matches the source (the deployable build is not stale)
 #   2. API and security tests
 #   3. end-to-end browser checks against a real server
+#   4. the attack run, admin two-step and email-confirmation flows, npm audit
 on:
   push:
     paths: ['Lumera.html', 'landing.html', 'admin-portal.html', 'build-*.py', 'legal-content.py', 'team.json',
             'server/**', 'public/**', 'assets/**', 'e2e/**', 'scripts/**', 'package*.json', 'sync-public.sh',
-            'Dockerfile', '.github/workflows/lumera-ci.yml']
+            'Dockerfile', 'security/**', '.github/workflows/lumera-ci.yml']
   pull_request:
 
 permissions:
@@ -17,7 +18,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,6 +38,12 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: End-to-end checks
         run: npm run e2e
+      - name: Attack run (throwaway server, test data only)
+        run: node security/pentest.js
+      - name: Admin two-step sign-in and email confirmation flows
+        run: node scripts/qa/admin-2fa-check.js && node scripts/qa/verify-flow-check.js
+      - name: Dependency audit
+        run: npm audit --audit-level=high
       - name: Keep screenshots
         if: always()
         uses: actions/upload-artifact@v4

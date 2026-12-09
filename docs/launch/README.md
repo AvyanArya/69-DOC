@@ -18,10 +18,12 @@ branch `claude/lumera-launch-candidate` (in `AvyanArya/lumera` and `AvyanArya/69
 
 ```bash
 npm ci && npm run build
-npm test                                                     # 37 API/security/regression tests
-CHROMIUM_PATH=/path/to/chrome npm run e2e                    # 47 browser checks
-CHROMIUM_PATH=/path/to/chrome node security/pentest.js       # 55 attacks, throwaway server
+npm test                                                     # 43 API/security/regression tests
+CHROMIUM_PATH=/path/to/chrome npm run e2e                    # 48 browser checks
+CHROMIUM_PATH=/path/to/chrome node security/pentest.js       # 60 attacks, throwaway server
 CHROMIUM_PATH=/path/to/chrome node scripts/qa/admin-check.js # every admin tab
+CHROMIUM_PATH=/path/to/chrome node scripts/qa/admin-2fa-check.js   # admin two-step sign-in
+CHROMIUM_PATH=/path/to/chrome node scripts/qa/verify-flow-check.js  # email confirmation (email stubbed)
 node scripts/qa/load-test.js 1000 50                         # 1,000 members
 CHROMIUM_PATH=/path/to/chrome node scripts/qa/responsive.js  # 13 screen sizes
 ```

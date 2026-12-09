@@ -21,6 +21,17 @@
 | Admin portal escaping | `'` unescaped, ids in onclick strings | Escaped; ids passed safely |
 | Attack results | 40 attacks: 34 blocked, 3 vulnerable | 55 attacks: 53 blocked, 0 vulnerable, 1 partial, 1 info |
 
+## Added after the first report
+
+| Area | Before | After |
+|---|---|---|
+| Age | A tick box saying "I am 16+" that the server never checked | Month and year of birth checked on the server against `MIN_AGE` (16); the date is never stored |
+| Email confirmation | None; anyone could sign up with any address | Built; switches on with Resend. Links are single use; sign-up answers the same for every address |
+| Admin sign-in | Password only | Password + authenticator code, required in production |
+| Backups | A manual script | Daily automatic snapshots, **Back up now** in the portal, encrypted off-site copies to Backblaze B2 once keys are set |
+| CI | Build, tests, e2e, Docker | Also the attack run, the two new sign-in flows and `npm audit` |
+| Attack run | 55 attacks | 60 attacks: 58 blocked, 1 partial (only while email is off), 1 info, 0 open |
+
 ## What improved (product)
 
 - **Honest claims:** no "AI" on rule-based features; privacy page header now
@@ -72,9 +83,11 @@ off-screen.
 
 | Suite | Result |
 |---|---|
-| `npm test` | 37/37 |
-| `npm run e2e` | 47/47 |
-| `security/pentest.js` | 53 blocked, 1 partial, 1 info, 0 vulnerable |
+| `npm test` | 43/43 |
+| `npm run e2e` | 48/48 |
+| `security/pentest.js` | 60 attacks: 58 blocked, 1 partial, 1 info, 0 vulnerable |
+| `scripts/qa/admin-2fa-check.js` | 6/6 |
+| `scripts/qa/verify-flow-check.js` | 6/6 |
 | `scripts/qa/admin-check.js` | 12/12 tabs, 0 errors |
 | `scripts/qa/load-test.js 1000 50` | 6,000 requests, 0 errors |
 | `npm audit` | 0 vulnerabilities |
