@@ -316,3 +316,17 @@ def test_name_anywhere():
 
     assert name_anywhere("opening it now Ava stop", "Ava")
     assert not name_anywhere("opening YouTube now", "Ava")
+
+
+def test_while_busy_her_name_must_be_heard_without_the_nudge(monkeypatch):
+    """Whisper, told to expect "Ava", can hear it in a noise; mid-task that would stop her for nothing."""
+    from freefall import voice
+
+    calls = []
+    w = voice.Wake("Ava", lambda cmd, **kw: calls.append((cmd, kw)), lambda: False, mic=None, careful=lambda: True)
+    monkeypatch.setattr(voice, "transcribe", lambda audio, model, prompt=None: "Ava." if prompt else "")
+    w._check(None, False, began=5, ended=40)
+    assert calls == []                               # only the nudged pass heard it: ignored
+    monkeypatch.setattr(voice, "transcribe", lambda audio, model, prompt=None: "Ava, stop.")
+    w._check(None, False, began=5, ended=40)
+    assert calls == [("", {"start": 40})]

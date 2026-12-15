@@ -186,10 +186,10 @@ def _run_panel() -> None:
 
     # how the light sits on the glass. Clear glass: just a whisper of frost, so what's behind shows through
     LOOKS = {
-        ("clear", True): dict(tint=0.10, diag=(0.30, 0.06, 0.0, 0.08), reflect=0.20, shade=0.04, grain=(0.008, 0.03),
-                              glow=(0.25, 0.10, 0.04), rim=(0.95, 0.50, 0.30, 0.80), hairline=0.06),
-        ("clear", False): dict(tint=0.05, diag=(0.20, 0.04, 0.0, 0.05), reflect=0.14, shade=0.10, grain=(0.012, 0.05),
-                               glow=(0.12, 0.06, 0.02), rim=(0.85, 0.30, 0.12, 0.50), hairline=0.0),
+        ("clear", True): dict(tint=0.04, diag=(0.16, 0.03, 0.0, 0.04), reflect=0.10, shade=0.0, grain=(0.0, 0.0),
+                              glow=(0.16, 0.06, 0.0), rim=(0.95, 0.50, 0.30, 0.80), hairline=0.05),
+        ("clear", False): dict(tint=0.02, diag=(0.12, 0.02, 0.0, 0.03), reflect=0.08, shade=0.04, grain=(0.0, 0.0),
+                               glow=(0.08, 0.03, 0.0), rim=(0.85, 0.30, 0.12, 0.50), hairline=0.0),
         ("frosted", True): dict(tint=0.16, diag=(0.42, 0.12, 0.0, 0.14), reflect=0.28, shade=0.05, grain=(0.012, 0.04),
                                 glow=(0.30, 0.14, 0.05), rim=(0.95, 0.55, 0.35, 0.85), hairline=0.10),
         ("frosted", False): dict(tint=0.06, diag=(0.20, 0.05, 0.0, 0.05), reflect=0.16, shade=0.16, grain=(0.02, 0.07),
@@ -296,10 +296,11 @@ def _run_panel() -> None:
             gradient([white(G["reflect"]), white(0.0)], [0.0, 1.0]).drawInBezierPath_relativeCenterPosition_(
                 NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(-w * 0.1, h * 0.55, w * 0.9, h * 0.8)), NSMakePoint(-0.2, 0.3))
             gradient([black(0.0), black(G["shade"])], [0.0, 1.0]).drawInRect_angle_(NSMakeRect(0, 0, w, min(h * 0.35, 60)), -90)
-            if Sheen.texture is None:
-                Sheen.texture = grain()
-            Sheen.texture.set()
-            NSBezierPath.fillRect_(b)                                       # frosted grain
+            if G["grain"][1] > 0:                                           # frosted grain (not on clear glass)
+                if Sheen.texture is None:
+                    Sheen.texture = grain()
+                Sheen.texture.set()
+                NSBezierPath.fillRect_(b)
             NSGraphicsContext.currentContext().restoreGraphicsState()
             for inset, alpha in zip((2.0, 4.0, 6.5), G["glow"]):            # a soft glow just inside the edge
                 ring = rounded(inset, r - inset)
@@ -328,28 +329,36 @@ def _run_panel() -> None:
     # Recording permission she already has for seeing the screen; without it, macOS's own blur is used instead.
     backdrop = None
     behind = {"rect": None, "fps": 10.0}
-    BLUR_RADIUS, SATURATION = 11.0, 1.45
+    BLUR_RADIUS, SATURATION = 6.0, 1.3       # a light blur: shapes behind stay clearly recognisable
     if clear:
         try:
             import Quartz
 
             if Quartz.CGPreflightScreenCaptureAccess():
+                # the picture covers the whole (never-moving) panel window and stays put on screen; the glass box
+                # just shows the part of it that's under the box. So when the box grows or shrinks nothing in the
+                # picture stretches or jumps: it's like moving a window over a still scene
                 backdrop = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
                 backdrop.setWantsLayer_(True)
                 backdrop.layer().setContentsGravity_("resize")
-                backdrop.setAutoresizingMask_(18)
+                backdrop.setAutoresizingMask_(0)
                 backdrop.setHidden_(True)            # shown once the first picture is ready
                 blur.addSubview_positioned_relativeTo_(backdrop, -1, sheen)   # under the sheen
         except Exception:
             backdrop = None
 
     def where_glass() -> None:
-        """Where the glass is on screen right now (top-left origin), for the painter thread."""
-        box, origin = blur.frame(), panel.frame().origin
+        """Where the panel window is on screen (top-left origin), for the painter thread, and how often to paint."""
+        origin = panel.frame().origin
         top = NSScreen.screens()[0].frame().size.height
-        behind["rect"] = (origin.x + box.origin.x, top - (origin.y + box.origin.y + box.size.height),
-                          box.size.width, box.size.height)
-        behind["fps"] = 4.0 if mode.get("mini") and not mode.get("big") else 10.0
+        behind["rect"] = (origin.x, top - (origin.y + H), W, H)
+        behind["fps"] = 5.0 if mode.get("mini") and not mode.get("big") else 15.0
+
+    def place_glass(box) -> None:
+        """Move or resize the glass box, keeping the picture behind it fixed on screen."""
+        blur.setFrame_(box)
+        if backdrop is not None:
+            backdrop.setFrame_(NSMakeRect(-box.origin.x, -box.origin.y, W, H))
 
     def brightness_of(image):
         """How light a picture is, 0 (black) to 1 (white), from a few spots on it; None if it can't tell."""
@@ -629,7 +638,7 @@ def _run_panel() -> None:
         k = ease(x, anim["spring"])
         src, dst = anim["src"], anim["dst"]
         box = between(src["box"], dst["box"], k)
-        blur.setFrame_(box)
+        place_glass(box)
         orb_view.setFrame_(between(src["orb"], dst["orb"], k))
         title.setFrame_(between(src["title"], dst["title"], k))
         body.setFrame_(between(src["body"], dst["body"], k))
@@ -659,7 +668,7 @@ def _run_panel() -> None:
             glide(goal(False), 0.35)
 
     _f = fitted()                                   # start out already hugging her
-    blur.setFrame_(_f["box"]); orb_view.setFrame_(_f["orb"]); title.setFrame_(_f["title"]); body.setFrame_(_f["body"])
+    place_glass(_f["box"]); orb_view.setFrame_(_f["orb"]); title.setFrame_(_f["title"]); body.setFrame_(_f["body"])
     mode.update({"mini": False, "idle_since": _time.time(), "frame": 0, "dismissed": False, "big": False, "paused": False})
 
     def set_mini(mini: bool) -> None:

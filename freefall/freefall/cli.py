@@ -203,7 +203,7 @@ def main(argv: list[str] | None = None) -> None:
                 # her name works any time: while she's working or talking, saying it stops her and she listens
                 speaking = (lambda: mouth is not None and mouth.speaking())
                 wake = Wake(cfg.name, open_and_listen, paused=lambda: hands_free.is_set() or ears._held, mic=ears.mic,
-                            speaking=speaking, own_words=lambda: shown.get("text", ""))
+                            speaking=speaking, own_words=lambda: shown.get("text", ""), careful=busy.is_set)
                 ears.name = cfg.name
                 wake.warm_up()
                 wake.start()

@@ -253,10 +253,11 @@ class Freefall:
             done_before[key] = done_before.get(key, 0) + 1
             stuck = stuck + 1 if (not ok or key == last_key) else 0
             last_key = key
-            if stuck >= self.cfg.stuck_limit or done_before[key] >= 3:
+            looking = action in ("look", "see")         # looking again after each click is normal, not a loop
+            if stuck >= self.cfg.stuck_limit or (done_before[key] >= 3 and not looking):
                 return "I'm going round in circles, so I've stopped. What would you like me to do?"
             nudge = ""
-            if done_before[key] == 2 and action != "look":
+            if done_before[key] == 2 and not looking:
                 nudge = ("\nYou have now done exactly this twice. Don't repeat it: do the next thing, or finish with done "
                          "if the task is complete.")
             messages.append({"role": "user", "content": f"Result: {result} {check}{nudge}\n\nOn screen now:\n{screen}\n\n"

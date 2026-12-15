@@ -609,11 +609,13 @@ class Wake:
     MODEL = "mlx-community/whisper-tiny.en-mlx"
 
     def __init__(self, name: str, on_wake: Callable[..., None], paused: Callable[[], bool], mic: Mic,
-                 speaking: Callable[[], bool] = lambda: False, own_words: Callable[[], str] = lambda: "") -> None:
+                 speaking: Callable[[], bool] = lambda: False, own_words: Callable[[], str] = lambda: "",
+                 careful: Callable[[], bool] = lambda: False) -> None:
         import re
 
         self.on_wake, self.paused, self.mic = on_wake, paused, mic
         self.speaking, self.own_words = speaking, own_words   # while she talks, you can still stop her with her name
+        self.careful = careful      # she's working or talking: stopping her by mistake is worse than a missed call
         n = re.escape(name.lower())
         # how Whisper tends to write "Ava" when it's said quickly
         self.pattern = re.compile(rf"^\W*(?:hey|hi|ok|okay|oh)?\W*({n}|eva|aiva|avah|ava's)\b\W*(.*)$", re.I | re.S)
@@ -666,13 +668,25 @@ class Wake:
         except Exception:
             return
         matched, rest = match_name(text, self.name)
-        if self.speaking():
-            # talking over her: her voice is in the recording too, so her name can be anywhere in it. (Unless she's
-            # saying her own name right now: then it's her, not you.)
-            if name_anywhere(self.own_words(), self.name):
+        if self.careful() or self.speaking():
+            # she's busy or talking, so a mistake would stop her for nothing. Whisper was nudged to expect her name,
+            # which can make it "hear" it in a noise, so the name must also be heard without that nudge.
+            # Talking over her, her voice is in the recording too, so the name may come anywhere in it; but not
+            # while she's saying her own name.
+            talking = self.speaking()
+            if talking and name_anywhere(self.own_words(), self.name):
                 return
-            if matched or name_anywhere(text, self.name):
-                self.on_wake("", start=ended)
+            heard = name_anywhere if talking else (lambda t, n: match_name(t, n)[0])
+            if not heard(text, self.name):
+                return
+            try:
+                plain = transcribe(audio, self.MODEL)
+            except Exception:
+                return
+            if not heard(plain, self.name):
+                return
+            print(f"\n  🎙  Heard \"{self.name}\": stopping to listen.", flush=True)
+            self.on_wake("", start=ended)
             return
         if not matched:
             return
