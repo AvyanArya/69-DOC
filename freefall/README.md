@@ -94,17 +94,22 @@ listens for your answer automatically after she finishes speaking (a tink tells 
 need to hold ⌥ to reply. Say "start over" to begin a new conversation.
 
 **Watch her work:** when she's busy, a glass panel in the top-right corner shows her orb and each step as it happens
-(✓ done, ✗ failed). The panel is clear glass: what's behind it shows through, blurred and a little more colourful,
-with only a whisper of frost, a bright thin rim and a soft shadow (on macOS 26 and later, Apple's own Liquid Glass in
-its clear style). Her text, orb and buttons follow what's behind the glass: dark on light backgrounds, white and glowing
-on dark ones. At start-up she says which glass she's using; to choose, set `"glass"` in the config to `"clear"`,
-`"liquid"`, `"light"` (the older milky frosted look) or `"dark"`.
+(✓ done, ✗ failed). The panel is clear glass: what's behind it shows through, lightly blurred and a little more
+colourful, with only a whisper of frost and a bright thin rim, like glassmorphism on the web. (It's drawn from a picture
+of what's behind the panel, so it uses the Screen Recording permission she already has for seeing the screen; without
+it she falls back to macOS's own frosted blur.) Her text, orb and buttons follow what's behind the glass: dark on light
+backgrounds, white and glowing on dark ones. To choose another look, set `"glass"` in the config to `"liquid"` (Apple's
+Liquid Glass, macOS 26 and later), `"light"` (milky frosted) or `"dark"`.
 
 **Sharing the Mac:** you can keep using your Mac while she works. If you move the mouse away or switch to another app,
 she doesn't fight you for it: anything that needs the screen (clicking, typing, reading the window) pauses, and the
 panel says "You have control" with a **Take control** button. Opening pages carries on behind your window. As soon as
 you stop using the mouse and keyboard for a few seconds (`"resume_after"`, 5 by default) she brings her window back and
 carries on by herself; click **Take control** to hand back sooner.
+
+**Interrupting her:** say "Ava" any time, even while she's working or talking, and she stops and listens. Clicking the
+**X** on her panel stops everything too, like the kill switch. When she asks you something ("Which website?") she
+waits for your answer, up to about 12 seconds, and a cough or a click doesn't count as you answering.
 
 **Longer requests:** she works through every part of what you asked ("search YouTube for cats and play the first one"):
 after each action she checks the screen and does the next thing, and only stops when all of it is done. The box fits what's in it: just her and her status, growing as steps are added.
@@ -185,7 +190,7 @@ voice and speech recognition) and Chrome add up fast on 16 GB. Freefall warns yo
 
 | How | What it does |
 |---|---|
-| **Escape twice** | Kill switch: press Escape twice, quickly, to stop at once, even mid-thought or mid-typing; it also stops her talking and listening. It works in any app. A single Escape (closing a menu, leaving full screen) doesn't stop her. To use another key, set `"kill_hotkey"` in the config, e.g. `"<ctrl>+<alt>+<cmd>+k"` (pressed once) |
+| **Escape twice**, or the panel's **X** | Kill switch: press Escape twice, quickly, to stop at once, even mid-thought or mid-typing; it also stops her talking and listening. It works in any app. A single Escape (closing a menu, leaving full screen) doesn't stop her. To use another key, set `"kill_hotkey"` in the config, e.g. `"<ctrl>+<alt>+<cmd>+k"` (pressed once) |
 | Hold **⌥ Option** | Talking over her interrupts whatever she's doing, and she listens to you instead |
 | Move the mouse into any screen corner | Fail-safe stop for shortcuts |
 | **Ctrl+C** in Terminal | Stops the current task |

@@ -409,7 +409,7 @@ class Ears:
             self._said("nothing")
 
     def listen_once(self, wait_for_speech: float = 6.0, end_silence: float = 0.8, longest: float = 20.0,
-                    start: int | None = None, talking: bool = False) -> str:
+                    start: int | None = None, talking: bool = False, chime_on: bool = True) -> str:
         """Hands-free: listen for one request without holding the key. Waits up to wait_for_speech seconds for you
         to start, and stops once you've been quiet for end_silence seconds. "Quiet" is judged against the room's own
         background and how loud you were, so a fan or music doesn't keep it listening.
@@ -423,10 +423,11 @@ class Ears:
         fresh = start is None
         idx = self.mic.count if fresh else max(start, self.mic.oldest())
         first = idx
-        chime("Tink")
+        if chime_on:
+            chime("Tink")
         presses = KILL.presses      # only a NEW press of Escape stops this (an old one from before doesn't)
         frames: list = []
-        floor, peak, seen, quiet, waited = None, 0.0, talking, 0.0, 0.0
+        floor, peak, seen, quiet, waited, run = None, 0.0, talking, 0.0, 0.0, 0
         began = time.time()
         done = False
         while not done and time.time() - began < longest:
@@ -447,7 +448,9 @@ class Ears:
                 if not seen:
                     # the first moments of a fresh listen are her chime, so they don't count as you talking
                     loud = level > min(max(0.006, floor * 2.5), 0.03)
-                    if loud and (not fresh or (i - first) * 0.05 > 0.35):
+                    run = run + 1 if loud else 0
+                    # speech, not a click or a cough: loud for 0.15 s in a row
+                    if run >= 3 and (not fresh or not chime_on or (i - first) * 0.05 > 0.35):
                         seen, peak = True, level
                         frames = frames[-10:]           # keep half a second before, so the first word isn't cut
                     else:
@@ -465,7 +468,8 @@ class Ears:
                         break
                 else:
                     quiet = 0.0
-        chime("Pop")
+        if seen or chime_on:
+            chime("Pop")
         if not seen or not frames:
             self._said("nothing")
             return ""
@@ -586,6 +590,12 @@ def match_name(text: str, name: str = "Ava") -> tuple[bool, str]:
     return False, ""
 
 
+def name_anywhere(text: str, name: str) -> bool:
+    """Is her name (or something that sounds like it) anywhere in this text?"""
+    words = text.split()
+    return any(match_name(" ".join(words[i:i + 2]), name)[0] for i in range(len(words)))
+
+
 class Wake:
     """Listens for her name ("Ava") so you can talk without touching anything.
 
@@ -593,14 +603,17 @@ class Wake:
     with Whisper's tiny model (fast, ~75 MB) nudged to expect the name. A quiet room costs almost nothing.
     "Ava" alone opens her and listens; "Ava, open Safari" does it straight away; if you carry straight on talking
     after her name, she keeps listening from where you were, so nothing is lost.
-    It's paused while she's busy or speaking, so she doesn't wake herself up."""
+    It also works while she's busy or talking: her name stops her and she listens (her own voice saying her name
+    doesn't count)."""
 
     MODEL = "mlx-community/whisper-tiny.en-mlx"
 
-    def __init__(self, name: str, on_wake: Callable[..., None], paused: Callable[[], bool], mic: Mic) -> None:
+    def __init__(self, name: str, on_wake: Callable[..., None], paused: Callable[[], bool], mic: Mic,
+                 speaking: Callable[[], bool] = lambda: False, own_words: Callable[[], str] = lambda: "") -> None:
         import re
 
         self.on_wake, self.paused, self.mic = on_wake, paused, mic
+        self.speaking, self.own_words = speaking, own_words   # while she talks, you can still stop her with her name
         n = re.escape(name.lower())
         # how Whisper tends to write "Ava" when it's said quickly
         self.pattern = re.compile(rf"^\W*(?:hey|hi|ok|okay|oh)?\W*({n}|eva|aiva|avah|ava's)\b\W*(.*)$", re.I | re.S)
@@ -653,6 +666,14 @@ class Wake:
         except Exception:
             return
         matched, rest = match_name(text, self.name)
+        if self.speaking():
+            # talking over her: her voice is in the recording too, so her name can be anywhere in it. (Unless she's
+            # saying her own name right now: then it's her, not you.)
+            if name_anywhere(self.own_words(), self.name):
+                return
+            if matched or name_anywhere(text, self.name):
+                self.on_wake("", start=ended)
+            return
         if not matched:
             return
         rest = rest.strip(" .,!?")

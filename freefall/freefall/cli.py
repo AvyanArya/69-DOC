@@ -54,7 +54,7 @@ def main(argv: list[str] | None = None) -> None:
         from .overlay import Overlay
 
         panel = Overlay(cfg.orb_style, on_click=lambda: open_and_listen(""),   # clicking the small orb
-                        on_close=lambda: mouth.stop() if mouth else None,      # its X: stop talking, tuck away
+                        on_close=lambda: KILL.press(),                         # its X: stop everything, tuck away
                         on_resume=lambda: ff.take_control(),                  # "Take control": she carries on
                         glass=cfg.glass)
         tools.on_click = lambda x, y: panel.send(ring=[x, y])
@@ -94,6 +94,7 @@ def main(argv: list[str] | None = None) -> None:
         if not mouth:
             return
         shown["said"] += 1
+        shown["text"] = text                # what she's saying, so her own voice can't wake her
         mine = shown["said"]
         show(status="Speaking")
         mouth.say(text, wait=wait)
@@ -113,14 +114,25 @@ def main(argv: list[str] | None = None) -> None:
         else:
             threading.Thread(target=settle, daemon=True).start()
 
-    def hear_answer() -> str:
-        """After she asks something: listen for the answer hands-free (no key needed)."""
+    def hear_answer(longest: float = 12.0) -> str:
+        """After she asks something: listen for the answer hands-free (no key needed). You get time to think: a
+        cough or a click doesn't end it, it keeps listening until you actually say something (or ~12 seconds)."""
+        import time
+
         if not ears:
             return ""
+        time.sleep(0.25)        # let the last of her voice die away, so it isn't mistaken for you
         show(status="Listening")
         hands_free.set()        # the name listener stays quiet meanwhile
+        presses, until, first = KILL.presses, time.time() + longest, True
         try:
-            return ears.listen_once()
+            while time.time() < until - 1 and KILL.presses == presses:
+                heard = ears.listen_once(wait_for_speech=until - time.time(), chime_on=first)
+                first = False
+                if heard:
+                    return heard
+                show(status="Listening")
+            return ""
         except Exception:
             return ""
         finally:
@@ -188,9 +200,10 @@ def main(argv: list[str] | None = None) -> None:
             if cfg.wake_word:
                 from .voice import Wake
 
-                wake = Wake(cfg.name, open_and_listen,
-                            paused=lambda: busy.is_set() or hands_free.is_set() or (mouth is not None and mouth.speaking())
-                            or ears._held, mic=ears.mic)
+                # her name works any time: while she's working or talking, saying it stops her and she listens
+                speaking = (lambda: mouth is not None and mouth.speaking())
+                wake = Wake(cfg.name, open_and_listen, paused=lambda: hands_free.is_set() or ears._held, mic=ears.mic,
+                            speaking=speaking, own_words=lambda: shown.get("text", ""))
                 ears.name = cfg.name
                 wake.warm_up()
                 wake.start()
@@ -251,8 +264,9 @@ def main(argv: list[str] | None = None) -> None:
             result = "Stopped."
         busy.clear()
         print("→ " + result + "\n")
-        if KILL.pressed:                    # Escape twice: just stop, quietly, and tuck back into the corner
-            show(status="Stopped")
+        if KILL.pressed:                    # Escape twice, or the X: just stop, quietly, and tuck back into the corner
+            if not hands_free.is_set():     # (unless you stopped her by saying her name: then she's listening)
+                show(status="Stopped")
             if kind == "spoken":
                 print("freefall> ", end="", flush=True)
             continue

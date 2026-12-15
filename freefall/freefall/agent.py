@@ -183,7 +183,7 @@ class Freefall:
             if action in actions.FINAL:
                 text = args.get("text") or args.get("summary") or args.get("question") or args.get("reason") or ""
                 self.log.write(task=task, step=step, action=action, args=args)
-                self.awaiting_answer = action in ("reply", "ask_user") and text.rstrip().endswith("?")
+                self.awaiting_answer = text.rstrip().endswith("?")   # she asked you something: she'll listen
                 return ("Couldn't do it: " if action == "fail" else "") + text
 
             verdict = safety.check(action, args, task, target)

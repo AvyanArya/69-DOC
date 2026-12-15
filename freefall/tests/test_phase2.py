@@ -293,3 +293,26 @@ def test_the_name_listener_hands_over_correctly(monkeypatch):
         monkeypatch.setattr(voice, "transcribe", lambda audio, model, prompt=None, t=text: t)
         w._check(None, still, began=5, ended=40)
     assert calls == [("", {"start": 40}), ("open Safari now", {}), ("", {"start": 5, "talking": True})]
+
+
+def test_her_name_interrupts_her_while_she_talks_but_her_own_voice_doesnt(monkeypatch):
+    from freefall import voice
+
+    calls, saying = [], {"text": "Sure, opening YouTube now."}
+    w = voice.Wake("Ava", lambda cmd, **kw: calls.append((cmd, kw)), lambda: False, mic=None,
+                   speaking=lambda: True, own_words=lambda: saying["text"])
+    for text in ("opening YouTube now Eva stop", "opening YouTube now"):
+        monkeypatch.setattr(voice, "transcribe", lambda audio, model, prompt=None, t=text: t)
+        w._check(None, False, began=5, ended=40)
+    assert calls == [("", {"start": 40})]            # you said her name over her: she stops and listens
+    saying["text"] = "Hi, I'm Ava. Ready when you are."
+    monkeypatch.setattr(voice, "transcribe", lambda audio, model, prompt=None: "Hi I'm Ava ready")
+    w._check(None, False, began=5, ended=40)
+    assert len(calls) == 1                           # that was her saying her own name
+
+
+def test_name_anywhere():
+    from freefall.voice import name_anywhere
+
+    assert name_anywhere("opening it now Ava stop", "Ava")
+    assert not name_anywhere("opening YouTube now", "Ava")

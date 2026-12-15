@@ -34,7 +34,7 @@ class Config:
     say_voice: str = "Samantha"    # the Mac's built-in voice, used as a fallback
     elevenlabs_voice: str = "Xb7hH8MSUJpSbSDYk0k2"   # "Alice", a British ElevenLabs voice (only if tts is "elevenlabs")
     orb_style: str = "iridescent"   # the orb: "iridescent" (sphere of glowing rings), "glass", or "rings"
-    glass: str = "auto"            # the panel: "auto" (clear glass: see-through, blurred, text follows what's behind; Liquid Glass on macOS 26+), "clear", "liquid", "light" (milky frosted) or "dark"
+    glass: str = "auto"            # the panel: "auto"/"clear" (see-through glass, lightly blurred; text follows what's behind), "liquid" (Apple's Liquid Glass, macOS 26+), "light" (milky frosted) or "dark"
     speech_model: str = "mlx-community/whisper-small.en-mlx"
     log_file: str = str(HOME / "actions.jsonl")
 
