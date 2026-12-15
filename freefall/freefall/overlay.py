@@ -21,17 +21,21 @@ import threading
 class Overlay:
     """Starts the panel process and sends it messages. If anything goes wrong it quietly does nothing."""
 
-    def __init__(self, style: str = "iridescent", on_click=None, on_close=None) -> None:
+    def __init__(self, style: str = "iridescent", on_click=None, on_close=None, glass: str = "auto") -> None:
         self.proc = None
+        self.glass = ""                      # "liquid" or "frosted", once the panel has started
         try:
-            self.proc = subprocess.Popen([sys.executable, "-m", "freefall.overlay", style], stdin=subprocess.PIPE,
+            self.proc = subprocess.Popen([sys.executable, "-m", "freefall.overlay", style, glass], stdin=subprocess.PIPE,
                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         except Exception:
             self.proc = None
-        if self.proc and (on_click or on_close):
+        if self.proc:
             def listen() -> None:   # the panel prints "open" when you click the orb, "hide" when you click its X
                 for line in self.proc.stdout:
                     word = line.strip()
+                    if word.startswith("glass "):
+                        self.glass = word.split()[1]
+                        continue
                     try:
                         if word == "open" and on_click:
                             on_click()
@@ -78,6 +82,7 @@ def _run_panel() -> None:
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)   # no Dock icon
     screen = NSScreen.mainScreen().frame()
     W, H, ORB = 300, 330, 170
+    HALO = 110          # the glow that follows the pointer while she moves it
 
     def floating(rect):
         p = NSPanel.alloc().initWithContentRect_styleMask_backing_defer_(
@@ -107,53 +112,96 @@ def _run_panel() -> None:
     # where the light catches the top edge, and a soft shadow underneath.
     radius_now = [16.0]
     liquid = False
-    try:
-        from AppKit import NSGlassEffectView
-
-        blur = NSGlassEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
-        blur.setCornerRadius_(16)
+    wanted = sys.argv[2] if len(sys.argv) > 2 else "auto"       # "auto", "liquid" or "frosted"
+    blur = None
+    if wanted in ("auto", "liquid"):
         try:
-            blur.setTintColor_(NSColor.colorWithCalibratedRed_green_blue_alpha_(0.10, 0.08, 0.18, 0.35))   # a hint of violet
+            from AppKit import NSGlassEffectView
+
+            blur = NSGlassEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
+            blur.setCornerRadius_(16)
+            try:
+                blur.setTintColor_(NSColor.colorWithCalibratedRed_green_blue_alpha_(0.10, 0.08, 0.18, 0.30))
+            except Exception:
+                pass
+            liquid = True
         except Exception:
-            pass
-        liquid = True
-    except Exception:
+            blur = None
+    if blur is None:
         blur = NSVisualEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
-        blur.setMaterial_(13)        # HUD window material: a strong blur of what's behind
+        blur.setMaterial_(13)        # a strong blur of whatever is behind the panel
         blur.setBlendingMode_(0)     # blur the windows behind, not just this window
         blur.setState_(1)            # always active
         blur.setWantsLayer_(True)
         blur.layer().setCornerRadius_(16)
         blur.layer().setMasksToBounds_(True)
         panel.setHasShadow_(True)
+    print("glass " + ("liquid" if liquid else "frosted"), flush=True)
 
     def white(a):
         return NSColor.colorWithCalibratedWhite_alpha_(1.0, a)
 
+    def black(a):
+        return NSColor.colorWithCalibratedWhite_alpha_(0.0, a)
+
+    def grain():
+        """A tile of fine random specks, like the texture of frosted glass."""
+        import random
+
+        from AppKit import NSImage
+
+        rng = random.Random(7)
+        tile = NSImage.alloc().initWithSize_((96, 96))
+        tile.lockFocus()
+        for _ in range(1500):
+            (white if rng.random() < 0.5 else black)(rng.uniform(0.02, 0.07)).set()
+            NSBezierPath.fillRect_(NSMakeRect(rng.randrange(96), rng.randrange(96), 1, 1))
+        tile.unlockFocus()
+        return NSColor.colorWithPatternImage_(tile)
+
+    def gradient(colours, stops):
+        return NSGradient.alloc().initWithColors_atLocations_colorSpace_(colours, stops, NSColorSpace.genericRGBColorSpace())
+
     class Sheen(NSView):
-        """Light on the glass (older macOS only; Liquid Glass does its own)."""
+        """The light on the glass (frosted glass only; Liquid Glass does its own): a pale tint, light falling across
+        from the top left, a reflection near the top, a soft glow just inside the edge, a darker lower edge that
+        gives it thickness, a fine grain, and a bright rim where the edge catches the light."""
+
+        texture = None
 
         def drawRect_(self, rect):
             b = self.bounds()
             w, h = b.size.width, b.size.height
-            r = max(0.0, min(radius_now[0], w / 2, h / 2) - 0.5)
-            shape = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(NSMakeRect(0.5, 0.5, w - 1, h - 1), r, r)
-            # light falling across from the top left
-            NSGradient.alloc().initWithColors_atLocations_colorSpace_(
-                [white(0.20), white(0.06), white(0.0), white(0.05)], [0.0, 0.35, 0.7, 1.0],
-                NSColorSpace.genericRGBColorSpace()).drawInBezierPath_angle_(shape, -60)
-            # a soft bright patch near the top, like a reflection of a window
-            NSGradient.alloc().initWithStartingColor_endingColor_(white(0.10), white(0.0)).drawInBezierPath_relativeCenterPosition_(
-                NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(-w * 0.15, h * 0.5, w * 0.95, h * 0.75)), NSMakePoint(0, 0))
-            # the rim: faint all round, brighter along the top where it catches the light
-            shape.setLineWidth_(1.0)
-            white(0.12).set()
-            shape.stroke()
+            r = max(0.0, min(radius_now[0], w / 2, h / 2))
+
+            def rounded(inset, radius):
+                return NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(
+                    NSMakeRect(inset, inset, w - 2 * inset, h - 2 * inset), max(0.0, radius), max(0.0, radius))
+
+            shape = rounded(0, r)
+            white(0.06).set()
+            shape.fill()                                                    # a pale tint
+            gradient([white(0.20), white(0.05), white(0.0), white(0.05)], [0.0, 0.4, 0.7, 1.0]).drawInBezierPath_angle_(shape, -60)
             NSGraphicsContext.currentContext().saveGraphicsState()
-            NSBezierPath.clipRect_(NSMakeRect(0, h * 0.6, w, h * 0.4))
-            white(0.32).set()
-            shape.stroke()
+            shape.addClip()
+            gradient([white(0.16), white(0.0)], [0.0, 1.0]).drawInBezierPath_relativeCenterPosition_(
+                NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(-w * 0.1, h * 0.55, w * 0.9, h * 0.8)), NSMakePoint(-0.2, 0.3))
+            gradient([black(0.0), black(0.16)], [0.0, 1.0]).drawInRect_angle_(NSMakeRect(0, 0, w, min(h * 0.35, 60)), -90)
+            if Sheen.texture is None:
+                Sheen.texture = grain()
+            Sheen.texture.set()
+            NSBezierPath.fillRect_(b)                                       # frosted grain
             NSGraphicsContext.currentContext().restoreGraphicsState()
+            for inset, alpha in ((2.0, 0.07), (4.0, 0.04), (6.5, 0.02)):   # a soft glow just inside the edge
+                ring = rounded(inset, r - inset)
+                ring.setLineWidth_(2.0)
+                white(alpha).set()
+                ring.stroke()
+            # the rim: a thin edge, bright at the top left where it catches the light, glinting again at the bottom right
+            rim = rounded(0, r)
+            rim.appendBezierPath_(rounded(1.3, r - 1.3))
+            rim.setWindingRule_(1)                                          # even-odd: just the thin ring
+            gradient([white(0.85), white(0.25), white(0.10), white(0.45)], [0.0, 0.35, 0.65, 1.0]).drawInBezierPath_angle_(rim, -45)
 
     sheen = None
     if not liquid:
@@ -434,12 +482,12 @@ def _run_panel() -> None:
     class Halo(NSView):
         def drawRect_(self, rect):
             NSGradient.alloc().initWithStartingColor_endingColor_(
-                NSColor.colorWithCalibratedRed_green_blue_alpha_(0.75, 0.55, 1.0, 0.55),
+                NSColor.colorWithCalibratedRed_green_blue_alpha_(0.75, 0.55, 1.0, 0.75),
                 NSColor.colorWithCalibratedRed_green_blue_alpha_(0.75, 0.55, 1.0, 0.0)) \
-                .drawInBezierPath_relativeCenterPosition_(NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(0, 0, 70, 70)), NSMakePoint(0, 0))
+                .drawInBezierPath_relativeCenterPosition_(NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(0, 0, HALO, HALO)), NSMakePoint(0, 0))
 
-    halo = floating(NSMakeRect(0, 0, 70, 70))
-    halo.setContentView_(Halo.alloc().initWithFrame_(NSMakeRect(0, 0, 70, 70)))
+    halo = floating(NSMakeRect(0, 0, HALO, HALO))
+    halo.setContentView_(Halo.alloc().initWithFrame_(NSMakeRect(0, 0, HALO, HALO)))
     halo_seen = [0.0]
 
     def hide_halo():
@@ -560,7 +608,7 @@ def _run_panel() -> None:
             panel.orderOut_(None)
         if "cursor" in msg:
             x, y = msg["cursor"]
-            halo.setFrameOrigin_((x - 35, screen.size.height - y - 35))
+            halo.setFrameOrigin_((x - HALO / 2, screen.size.height - y - HALO / 2))
             halo.orderFrontRegardless()
             halo_seen[0] = _time.time()
             AppHelper.callLater(1.0, hide_halo)

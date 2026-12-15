@@ -125,7 +125,7 @@ def test_simple_requests_finish_without_another_round_trip(tmp_path, mac):
 def test_wake_word_matching():
     from freefall.voice import Wake
 
-    w = Wake("Ava", lambda rest: None, lambda: False)
+    w = Wake("Ava", lambda rest, **kw: None, lambda: False, mic=None)
     assert w.pattern.match("Hey Ava, open Safari.").group(2).startswith("open Safari")
     assert w.pattern.match("Eva?")
     assert not w.pattern.match("Ever since then")
@@ -223,3 +223,73 @@ def test_screenshot_clicks_land_inside_the_window(monkeypatch):
     box = {"x": 100, "y": 50, "w": 1280, "h": 800}
     tools.click_point(72, 360, box)            # where the model said "History" was in a test screenshot
     assert clicked == [(100 + 0.072 * 1280, 50 + 0.36 * 800)]
+
+
+class FakeMic:
+    """Pretend microphone: a list of loudness levels, 50 ms each."""
+
+    def __init__(self, levels):
+        import numpy as np
+
+        self.blocks = [(i, np.full(800, lv, dtype=np.float32), lv) for i, lv in enumerate(levels)]
+        self.count = 0
+
+    def start(self):
+        pass
+
+    def oldest(self):
+        return 0
+
+    def read_from(self, index, timeout=0.3):
+        out = [b for b in self.blocks if index <= b[0] < index + 5]
+        self.count = max(self.count, index + len(out))
+        return out
+
+
+def _ears(monkeypatch, levels, heard="open YouTube"):
+    from freefall import voice
+
+    monkeypatch.setattr(voice, "chime", lambda name: None)
+    got = []
+    monkeypatch.setattr(voice, "transcribe", lambda audio, model, prompt=None: got.append(len(audio)) or heard)
+    ears = voice.Ears(lambda t: None)
+    ears.mic = FakeMic(levels)
+    return ears, got
+
+
+def test_hands_free_listening_hears_you_and_stops_when_you_finish(monkeypatch):
+    # quiet room: half a second of nothing, a second and a half of talking, then quiet (and more quiet after)
+    ears, got = _ears(monkeypatch, [0.002] * 10 + [0.08] * 30 + [0.002] * 400)
+    assert ears.listen_once() == "open YouTube"
+    assert got and got[0] < 800 * 70          # it stopped soon after you did, not 20 seconds later
+
+
+def test_hands_free_listening_copes_with_a_noisy_room(monkeypatch):
+    ears, got = _ears(monkeypatch, [0.02] * 10 + [0.15] * 30 + [0.025] * 400)   # a fan or music in the background
+    assert ears.listen_once() == "open YouTube"
+    assert got[0] < 800 * 70
+
+
+def test_nothing_said_means_nothing_heard(monkeypatch):
+    ears, got = _ears(monkeypatch, [0.002] * 200)
+    assert ears.listen_once(wait_for_speech=3) == "" and not got
+
+
+def test_after_her_name_nothing_you_said_is_lost(monkeypatch):
+    import re
+
+    # you said "Ava, could you open YouTube" in one go: listening carries on from the start of it
+    ears, got = _ears(monkeypatch, [0.08] * 60 + [0.002] * 400, heard="Ava, could you open YouTube?")
+    ears.name_pattern = re.compile(r"^\W*(?:hey)?\W*(ava)\b\W*(.*)$", re.I | re.S)
+    assert ears.listen_once(start=0, talking=True) == "could you open YouTube?"
+
+
+def test_the_name_listener_hands_over_correctly(monkeypatch):
+    from freefall import voice
+
+    calls = []
+    w = voice.Wake("Ava", lambda cmd, **kw: calls.append((cmd, kw)), lambda: False, mic=None)
+    for text, still in (("Ava.", False), ("Ava, open Safari now.", False), ("Ava, could you", True)):
+        monkeypatch.setattr(voice, "transcribe", lambda audio, model, prompt=None, t=text: t)
+        w._check(None, still, began=5, ended=40)
+    assert calls == [("", {"start": 40}), ("open Safari now", {}), ("", {"start": 5, "talking": True})]

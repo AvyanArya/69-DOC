@@ -32,7 +32,8 @@ class Config:
     voice_speed: float = 1.0
     say_voice: str = "Samantha"    # the Mac's built-in voice, used as a fallback
     elevenlabs_voice: str = "Xb7hH8MSUJpSbSDYk0k2"   # "Alice", a British ElevenLabs voice (only if tts is "elevenlabs")
-    orb_style: str = "iridescent"  # the orb: "iridescent" (sphere of glowing undulating rings), "glass", or "rings"
+    orb_style: str = "iridescent"
+    glass: str = "auto"            # the panel: "auto" (Liquid Glass on macOS 26+, else frosted), "liquid" or "frosted"  # the orb: "iridescent" (sphere of glowing undulating rings), "glass", or "rings"
     speech_model: str = "mlx-community/whisper-small.en-mlx"
     log_file: str = str(HOME / "actions.jsonl")
 

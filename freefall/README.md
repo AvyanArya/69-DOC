@@ -95,7 +95,8 @@ need to hold ⌥ to reply. Say "start over" to begin a new conversation.
 
 **Watch her work:** when she's busy, a glass panel in the top-right corner shows her orb and each step as it happens
 (✓ done, ✗ failed). On macOS 26 and later the panel is Apple's Liquid Glass; on older versions it's frosted glass
-with a sheen and a soft shadow. The box fits what's in it: just her and her status, growing as steps are added.
+with a bright rim, a soft inner glow, a fine grain and a shadow. At start-up she says which one she's using; to choose,
+set `"glass": "liquid"` or `"glass": "frosted"` in the config. The box fits what's in it: just her and her status, growing as steps are added.
 
 The orb is a 3D sphere of glowing rings that slowly turns and tilts like a gyroscope. Each mood has its own colours:
 violet to cyan when idle, sky blue when listening, pink through violet to teal when thinking, teal to green when
@@ -136,6 +137,13 @@ uses 1–2 GB of memory and processor time while speaking. Choose it anyway with
 API key, and the free plan has a monthly limit: it breaks the fully-local, no-key rule, which is why it's opt-in.
 To use it, add `{"tts": "elevenlabs"}` to the config. Freefall uses the key you already gave Jarvis (or the
 `ELEVENLABS_API_KEY` environment variable); if ElevenLabs fails (offline, out of credits) she switches to Kokoro.
+
+**She doesn't hear you?** Run `.venv/bin/python -m freefall --test-mic`. After the chime, say something: a bar shows
+how loud you are, and it prints what it heard. If the bar doesn't move: System Settings → Privacy & Security →
+Microphone → turn on Terminal.
+
+**Can't see the pointer move?** Click a normal window (e.g. Chrome), then within 3 seconds run
+`sleep 3; .venv/bin/python -m freefall --test-pointer`. The pointer should glide round that window.
 
 **Can't hear her?** Run `.venv/bin/python -m freefall --test-voice`. It shows where sound is going (your speakers or
 headphones) and says a test line with each voice, with the exact reason if one fails. If Kokoro fails during use,

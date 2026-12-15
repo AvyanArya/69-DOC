@@ -338,16 +338,19 @@ class Ears:
         self._stream = None
         self._held = False
         self._lock = threading.Lock()
+        self.mic = Mic()                  # always-open microphone shared with the "Ava" listener
+        self.name_pattern = None          # set by Wake: strips "Ava," from the start of what you said
 
     def warm_up(self) -> None:
         """Load (and on first run, download) the speech model, so the first time you talk isn't slow."""
         import numpy as np
-        import mlx_whisper
 
-        mlx_whisper.transcribe(np.zeros(RATE // 2, dtype=np.float32), path_or_hf_repo=self.model, language="en")
+        transcribe(np.zeros(RATE // 2, dtype=np.float32), self.model)
 
     def start(self) -> None:
         from pynput import keyboard
+
+        self.mic.start()
 
         target = getattr(keyboard.Key, self.key_name)
 
@@ -393,66 +396,86 @@ class Ears:
         except Exception:
             pass
 
-    def listen_once(self, wait_for_speech: float = 6.0, end_silence: float = 0.9, longest: float = 20.0) -> str:
-        """Hands-free: listen for one answer without holding the key. Waits up to wait_for_speech seconds for you
+    def listen_once(self, wait_for_speech: float = 6.0, end_silence: float = 0.8, longest: float = 20.0,
+                    start: int | None = None, talking: bool = False) -> str:
+        """Hands-free: listen for one request without holding the key. Waits up to wait_for_speech seconds for you
         to start, and stops once you've been quiet for end_silence seconds. "Quiet" is judged against the room's own
-        background noise and how loud you were, so a fan or music doesn't keep it listening.
-        Returns the words, or '' if you didn't answer."""
+        background and how loud you were, so a fan or music doesn't keep it listening.
+        start: carry on from this moment of the shared microphone (after "Ava", so nothing you said is lost);
+        talking: you were already mid-sentence then. Returns the words, or '' if you didn't say anything."""
         import numpy as np
-        import sounddevice as sd
 
         from .killswitch import KILL
 
+        self.mic.start()
+        fresh = start is None
+        idx = self.mic.count if fresh else max(start, self.mic.oldest())
+        first = idx
         chime("Tink")
         presses = KILL.presses      # only a NEW press of Escape stops this (an old one from before doesn't)
-        block = int(RATE * 0.05)
-        frames, pre = [], []
-        floor, peak, started, quiet, waited, total = None, 0.0, False, 0.0, 0.0, 0.0
-        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=block) as stream:
-            while total < longest:
-                if self._held or KILL.presses != presses:   # the talk key took over, or Escape
-                    self._said("nothing")
-                    return ""
-                data, _ = stream.read(block)
-                level = float(np.sqrt(np.mean(data ** 2)))
-                self._report(data)
-                total += 0.05
-                # the room's background: the quietest recent level, creeping up slowly if the room gets louder
-                floor = level if floor is None or level < floor else floor + (level - floor) * 0.01
-                if not started:
-                    pre = (pre + [data.copy()])[-10:]       # the last half second, so your first word isn't cut
-                    # (the first moments are skipped: that's the chime)
-                    if total > 0.4 and level > max(0.012, floor * 3):
-                        started, frames, peak = True, list(pre), level
+        frames: list = []
+        floor, peak, seen, quiet, waited = None, 0.0, talking, 0.0, 0.0
+        began = time.time()
+        done = False
+        while not done and time.time() - began < longest:
+            if self._held or KILL.presses != presses:   # the talk key took over, or Escape
+                self._said("nothing")
+                return ""
+            blocks = self.mic.read_from(idx, timeout=0.3)
+            if not blocks:                              # the microphone is stalling: count it as quiet
+                waited += 0.3
+                if not seen and waited >= wait_for_speech:
+                    break
+                continue
+            for i, data, level in blocks:
+                idx = i + 1
+                self._report_level(level)
+                frames.append(data)
+                floor = level if floor is None or level < floor else floor + (level - floor) * 0.005
+                if not seen:
+                    # the first moments of a fresh listen are her chime, so they don't count as you talking
+                    loud = level > min(max(0.006, floor * 2.5), 0.03)
+                    if loud and (not fresh or (i - first) * 0.05 > 0.35):
+                        seen, peak = True, level
+                        frames = frames[-10:]           # keep half a second before, so the first word isn't cut
                     else:
+                        frames = frames[-10:]
                         waited += 0.05
                         if waited >= wait_for_speech:
-                            chime("Pop")
-                            self._said("nothing")
-                            return ""
+                            done = True
+                            break
                     continue
-                frames.append(data.copy())
                 peak = max(peak, level)
-                if level < max(0.008, floor * 2.5, peak * 0.1):
+                if level < max(0.006, floor * 2.0, peak * 0.12):
                     quiet += 0.05
                     if quiet >= end_silence:
+                        done = True
                         break
                 else:
                     quiet = 0.0
         chime("Pop")
-        if not frames:
+        if not seen or not frames:
             self._said("nothing")
             return ""
         self._said("thinking")      # stop showing "Listening" straight away, while the words are worked out
-        import mlx_whisper
-
-        audio = np.concatenate(frames)[:, 0]
-        text = mlx_whisper.transcribe(audio, path_or_hf_repo=self.model, language="en",
-                                      condition_on_previous_text=False)["text"].strip()
-        if text.strip(" .!?").lower() in ("", "you", "thank you", "thanks for watching"):
+        text = transcribe(np.concatenate(frames), self.model)
+        if not fresh and self.name_pattern is not None:  # it began with her name: keep only what came after it
+            m = self.name_pattern.match(text)
+            if m:
+                text = m.group(2).strip()
+        if text.strip(" .!?,").lower() in ("", "you", "thank you", "thanks for watching"):
             self._said("nothing")
             return ""
         return text
+
+    def _report_level(self, level: float) -> None:
+        if self.on_level is None or time.time() - self._level_at < 0.05:
+            return
+        self._level_at = time.time()
+        try:
+            self.on_level(level)
+        except Exception:
+            pass
 
     def _said(self, what: str) -> None:
         """Tell the panel: "thinking" (you've finished, working out your words) or "nothing" (nothing was heard)."""
@@ -482,14 +505,76 @@ class Ears:
             self._said("nothing")
             return  # a tap, or silence
         self._said("thinking")
-        import mlx_whisper
-
-        text = mlx_whisper.transcribe(audio, path_or_hf_repo=self.model, language="en",
-                                      condition_on_previous_text=False)["text"].strip()
+        text = transcribe(audio, self.model)
         if text and not text.strip(" .!?").lower() in ("", "you", "thank you", "thanks for watching"):
             self.on_text(text)
         else:
             self._said("nothing")
+
+
+WHISPER = threading.Lock()   # the speech recogniser (MLX) must only be used by one thread at a time
+
+
+def transcribe(audio, model: str, prompt: str | None = None) -> str:
+    """Speech to text, on the Mac's GPU. Calls are taken one at a time: two at once can freeze MLX."""
+    import mlx_whisper
+
+    with WHISPER:
+        return mlx_whisper.transcribe(audio, path_or_hf_repo=model, language="en", initial_prompt=prompt,
+                                      condition_on_previous_text=False)["text"].strip()
+
+
+class Mic:
+    """One microphone stream that stays open, keeping the last 20 seconds. The "Ava" listener and hands-free
+    listening both read from it, so they never fight over the microphone and nothing is lost between them.
+    If the microphone changes (headphones plugged in), it reopens by itself."""
+
+    BLOCK = int(RATE * 0.05)     # 50 ms
+
+    def __init__(self) -> None:
+        import collections
+
+        self.blocks: collections.deque = collections.deque(maxlen=400)
+        self.count = 0
+        self.cond = threading.Condition()
+        self._started = False
+        self.problem = ""
+
+    def start(self) -> None:
+        if not self._started:
+            self._started = True
+            threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self) -> None:
+        import numpy as np
+        import sounddevice as sd
+
+        while True:
+            try:
+                with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=self.BLOCK) as stream:
+                    self.problem = ""
+                    while True:
+                        data, _ = stream.read(self.BLOCK)
+                        mono = data[:, 0].copy()
+                        level = float(np.sqrt(np.mean(mono ** 2)))
+                        with self.cond:
+                            self.blocks.append((self.count, mono, level))
+                            self.count += 1
+                            self.cond.notify_all()
+            except Exception as exc:
+                self.problem = f"{type(exc).__name__}: {exc}"
+                time.sleep(1.0)                      # e.g. the microphone changed: open it again
+
+    def oldest(self) -> int:
+        with self.cond:
+            return self.blocks[0][0] if self.blocks else self.count
+
+    def read_from(self, index: int, timeout: float = 0.3) -> list:
+        """The blocks from number `index` on, as (number, audio, loudness). Waits a little for new ones."""
+        with self.cond:
+            if self.count <= index:
+                self.cond.wait(timeout)
+            return [b for b in self.blocks if b[0] >= index]
 
 
 class Wake:
@@ -497,49 +582,50 @@ class Wake:
 
     It only does real work when there's a short burst of speech: a few words, then a pause. That burst is checked
     with Whisper's tiny model (fast, ~75 MB) nudged to expect the name. A quiet room costs almost nothing.
-    "Ava" alone opens her and listens; "Ava, open Safari" does it straight away.
+    "Ava" alone opens her and listens; "Ava, open Safari" does it straight away; if you carry straight on talking
+    after her name, she keeps listening from where you were, so nothing is lost.
     It's paused while she's busy or speaking, so she doesn't wake herself up."""
 
     MODEL = "mlx-community/whisper-tiny.en-mlx"
 
-    def __init__(self, name: str, on_wake: Callable[[str], None], paused: Callable[[], bool]) -> None:
+    def __init__(self, name: str, on_wake: Callable[..., None], paused: Callable[[], bool], mic: Mic) -> None:
         import re
 
-        self.on_wake, self.paused = on_wake, paused
+        self.on_wake, self.paused, self.mic = on_wake, paused, mic
         n = re.escape(name.lower())
         # how Whisper tends to write "Ava" when it's said quickly
-        self.pattern = re.compile(rf"^\W*(?:hey|hi|ok|okay|oh)?\W*({n}|eva|aiva|avah|ava's)\b\W*(.*)$", re.I)
+        self.pattern = re.compile(rf"^\W*(?:hey|hi|ok|okay|oh)?\W*({n}|eva|aiva|avah|ava's)\b\W*(.*)$", re.I | re.S)
         self.name = name
 
     def warm_up(self) -> None:
         import numpy as np
-        import mlx_whisper
 
-        mlx_whisper.transcribe(np.zeros(RATE // 2, dtype=np.float32), path_or_hf_repo=self.MODEL, language="en")
+        transcribe(np.zeros(RATE // 2, dtype=np.float32), self.MODEL)
 
     def start(self) -> None:
+        self.mic.start()
         threading.Thread(target=self._run, daemon=True).start()
 
     def _run(self) -> None:
         import numpy as np
-        import sounddevice as sd
 
-        block = int(RATE * 0.05)
-        noise, burst, quiet, voiced = 0.003, [], 0.0, 0.0
+        idx = self.mic.count
+        noise, burst, quiet, voiced, began = 0.003, [], 0.0, 0.0, 0
         pre: list = []
-        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=block) as stream:
-            while True:
-                data, _ = stream.read(block)
+        while True:
+            for i, data, level in self.mic.read_from(idx, timeout=0.5):
+                idx = i + 1
                 if self.paused():
                     burst, pre, quiet, voiced = [], [], 0.0, 0.0
                     continue
-                level = float(np.sqrt(np.mean(data ** 2)))
                 loud = level > max(0.008, noise * 3)
                 if not burst and not loud:
                     noise = noise * 0.97 + level * 0.03          # learn the room's background level
-                    pre = (pre + [data.copy()])[-6:]              # keep the last 0.3 s, so the start isn't cut
+                    pre = (pre + [(i, data)])[-6:]                # keep the last 0.3 s, so the start isn't cut
                     continue
-                burst.append(data.copy())
+                if not burst:
+                    began = pre[0][0] if pre else i
+                burst.append(data)
                 if loud:
                     quiet, voiced = 0.0, voiced + 0.05
                 else:
@@ -548,17 +634,22 @@ class Wake:
                 if quiet >= 0.5 or length >= 3.0:
                     still_talking = quiet < 0.5
                     if 0.25 <= voiced and length <= 3.2:
-                        self._check(np.concatenate(pre + burst)[:, 0], still_talking)
+                        audio = np.concatenate([d for _, d in pre] + burst)
+                        self._check(audio, still_talking, began, idx)
                     burst, pre, quiet, voiced = [], [], 0.0, 0.0
 
-    def _check(self, audio, still_talking: bool) -> None:
-        import mlx_whisper
-
-        text = mlx_whisper.transcribe(audio, path_or_hf_repo=self.MODEL, language="en", initial_prompt=f"{self.name}.",
-                                      condition_on_previous_text=False)["text"].strip()
+    def _check(self, audio, still_talking: bool, began: int, ended: int) -> None:
+        try:
+            text = transcribe(audio, self.MODEL, prompt=f"{self.name}.")
+        except Exception:
+            return
         m = self.pattern.match(text)
         if not m:
             return
         rest = m.group(2).strip(" .,!?")
-        # "Ava, open Safari" said in one breath: do it. If you're still mid-sentence, listen for the rest.
-        self.on_wake("" if still_talking or len(rest.split()) < 2 else rest)
+        if still_talking:
+            self.on_wake("", start=began, talking=True)       # "Ava, could you…" still going: keep listening from the start
+        elif len(rest.split()) >= 2:
+            self.on_wake(rest)                                # "Ava, open Safari" in one breath: do it
+        else:
+            self.on_wake("", start=ended)                     # just "Ava": listen from right after her name

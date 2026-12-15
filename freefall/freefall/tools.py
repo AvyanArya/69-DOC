@@ -121,7 +121,7 @@ def _mouse(kind, x: float, y: float) -> None:
     Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
 
 
-def glide_to(x: float, y: float, seconds: float = 0.45) -> None:
+def glide_to(x: float, y: float, seconds: float = 0.6) -> None:
     """Move the real cursor smoothly to (x, y), easing in and out, so you can see where it's going."""
     import Quartz
 
@@ -133,8 +133,9 @@ def glide_to(x: float, y: float, seconds: float = 0.45) -> None:
         t = i / frames
         e = t * t * (3 - 2 * t)                       # smoothstep: slow, fast, slow
         px, py = x0 + (x - x0) * e, y0 + (y - y0) * e
-        Quartz.CGWarpMouseCursorPosition((px, py))    # moves the pointer you see
-        _mouse(Quartz.kCGEventMouseMoved, px, py)     # and tells apps it moved (hover effects)
+        # a real mouse movement (not a jump): the pointer moves, apps see it move, and if macOS had hidden the
+        # pointer while you were typing, it shows again
+        _mouse(Quartz.kCGEventMouseMoved, px, py)
         if on_move and i % 3 == 0:
             on_move(int(px), int(py))
         time.sleep(seconds / frames)
@@ -160,12 +161,14 @@ def front_window_box() -> dict:
     return {}
 
 
-def point_at_front(seconds: float = 0.7) -> None:
+def point_at_front(seconds: float = 0.9) -> None:
     """Glide the pointer over the window she just opened or used, so you can see where she's working.
     (It only moves the pointer; nothing is clicked.)"""
     box = front_window_box()
     if box:
         glide_to(box["x"] + box["w"] / 2, box["y"] + min(box["h"] * 0.35, 260), seconds)
+    else:
+        print("      (couldn't find the window in front to point at)", flush=True)
 
 
 def can_see_screen() -> bool:

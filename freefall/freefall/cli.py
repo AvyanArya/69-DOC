@@ -25,6 +25,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--model", help="Ollama model to use (default from config: qwen3.5:9b)")
     ap.add_argument("--check", action="store_true", help="check Ollama, the model and macOS permissions, then exit")
     ap.add_argument("--test-voice", action="store_true", help="say a test sentence with each voice, reporting any problem")
+    ap.add_argument("--test-pointer", action="store_true", help="move the pointer round the window in front, to check you can see it")
+    ap.add_argument("--test-mic", action="store_true", help="listen once, hands-free, and show what was heard")
     ap.add_argument("task", nargs="*", help="run one task and exit, instead of the prompt")
     a = ap.parse_args(argv)
 
@@ -35,6 +37,10 @@ def main(argv: list[str] | None = None) -> None:
         return check(cfg)
     if a.test_voice:
         return test_voice(cfg)
+    if a.test_pointer:
+        return test_pointer()
+    if a.test_mic:
+        return test_mic(cfg)
 
     inbox: queue.Queue = queue.Queue()   # ("typed" | "spoken", text) from the keyboard and the microphone
     busy = threading.Event()             # set while she's carrying out a task
@@ -46,7 +52,8 @@ def main(argv: list[str] | None = None) -> None:
         from .overlay import Overlay
 
         panel = Overlay(cfg.orb_style, on_click=lambda: open_and_listen(""),   # clicking the small orb
-                        on_close=lambda: mouth.stop() if mouth else None)      # its X: stop talking, tuck away
+                        on_close=lambda: mouth.stop() if mouth else None,      # its X: stop talking, tuck away
+                        glass=cfg.glass)
         tools.on_click = lambda x, y: panel.send(ring=[x, y])
         tools.on_move = lambda x, y: panel.send(cursor=[x, y])
 
@@ -128,8 +135,9 @@ def main(argv: list[str] | None = None) -> None:
 
     hands_free = threading.Event()       # set while she's listening for an answer without the key
 
-    def open_and_listen(command: str) -> None:
-        """You clicked her orb or said her name: stop whatever she's doing, then take the command or listen for one."""
+    def open_and_listen(command: str, start: int | None = None, talking: bool = False) -> None:
+        """You clicked her orb or said her name: stop whatever she's doing, then take the command or listen for one.
+        start/talking: after "Ava", carry on from that moment of the microphone, so nothing you said is lost."""
         if mouth:
             mouth.stop()
         if busy.is_set():
@@ -145,7 +153,7 @@ def main(argv: list[str] | None = None) -> None:
             hands_free.set()
             try:
                 show(status="Listening")
-                heard = ears.listen_once(wait_for_speech=8.0)
+                heard = ears.listen_once(wait_for_speech=8.0, start=start, talking=talking)
                 if heard:
                     print(f"\n🎙  {heard}")
                     inbox.put(("spoken", heard))
@@ -179,7 +187,8 @@ def main(argv: list[str] | None = None) -> None:
 
                 wake = Wake(cfg.name, open_and_listen,
                             paused=lambda: busy.is_set() or hands_free.is_set() or (mouth is not None and mouth.speaking())
-                            or ears._held)
+                            or ears._held, mic=ears.mic)
+                ears.name_pattern = wake.pattern
                 wake.warm_up()
                 wake.start()
         except Exception as exc:
@@ -188,6 +197,10 @@ def main(argv: list[str] | None = None) -> None:
     print(" ready.\n")
     if mouth and mouth.note:
         print("  " + mouth.note)
+    if panel and panel.glass:
+        print("  Panel: " + ("Apple's Liquid Glass" if panel.glass == "liquid" else "frosted glass")
+              + f' (to switch, set "glass": "{"frosted" if panel.glass == "liquid" else "liquid"}" in ~/.freefall/config.json)'
+              + ("" if panel.glass == "liquid" or cfg.glass == "frosted" else ". Liquid Glass needs macOS 26 or later."))
     memory = ff.brain.memory_note()
     if memory:
         print("  ⚠️  " + memory + "\n")
@@ -195,7 +208,8 @@ def main(argv: list[str] | None = None) -> None:
         print(f"Say \"{cfg.name}\", click her orb, hold right ⌥ and speak, or type a task." if cfg.wake_word
               else "Hold right ⌥ and speak, or type a task.")
         print()
-        say(f"Hi, I'm {cfg.name}. Ready when you are.")
+        say(f"Hi, I'm {cfg.name}. Ready when you are.", wait=True)
+        open_and_listen("")                 # and straight away she's listening for what you'd like
 
     if a.task:
         print("→ " + ff.run(" ".join(a.task)))
@@ -252,6 +266,49 @@ def main(argv: list[str] | None = None) -> None:
             show(status="Ready")
         if kind == "spoken":
             print("freefall> ", end="", flush=True)
+
+
+def test_pointer() -> None:
+    """`python -m freefall --test-pointer`: glide the pointer round the front window, the way she does."""
+    import time
+
+    from . import tools
+
+    box = tools.front_window_box()
+    print(f"Window in front: {box or 'none found'}")
+    if not box:
+        print("  → Click on a normal app window (e.g. Chrome), then run this again within 3 seconds:"
+              "\n    sleep 3; .venv/bin/python -m freefall --test-pointer")
+        return
+    print("Watch the pointer: it should glide round the window's corners and come back.")
+    try:
+        x, y, w, h = box["x"], box["y"], box["w"], box["h"]
+        for px, py in ((x + w * 0.2, y + h * 0.2), (x + w * 0.8, y + h * 0.2), (x + w * 0.8, y + h * 0.8),
+                       (x + w * 0.2, y + h * 0.8), (x + w / 2, y + h / 2)):
+            tools.glide_to(px, py, 0.8)
+            time.sleep(0.2)
+        print("✓ Done. If the pointer didn't move: System Settings → Privacy & Security → Accessibility → turn on "
+              "Terminal (turn it off and on again if it's already on), then restart Terminal.")
+    except Exception as exc:
+        print(f"✗ Couldn't move the pointer: {type(exc).__name__}: {exc}")
+
+
+def test_mic(cfg: Config) -> None:
+    """`python -m freefall --test-mic`: listen once, hands-free, printing how loud you are as you go."""
+    from .voice import Ears
+
+    def level(rms: float) -> None:
+        print(f"\r  loudness {'█' * min(40, int(rms * 400)):<40} {rms:.3f}", end="", flush=True)
+
+    ears = Ears(lambda t: None, cfg.speech_model, on_level=level)
+    ears.on_state = lambda what: print(f"\n  ({'you finished: working out your words' if what == 'thinking' else 'nothing heard'})")
+    print("Loading speech recognition…")
+    ears.warm_up()
+    print("After the chime, say something, then stop.")
+    heard = ears.listen_once(wait_for_speech=8)
+    print(f"\nHeard: {heard!r}" if heard else "\nHeard nothing.")
+    if ears.mic.problem:
+        print(f"Microphone problem: {ears.mic.problem}")
 
 
 def test_voice(cfg: Config) -> None:
