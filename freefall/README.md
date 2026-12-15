@@ -84,7 +84,7 @@ Lumera". You can also **click her small orb** in the corner. Her name is checked
 of speech, so it's light, but the Mac shows the microphone as in use while it's on. Turn it off with
 `"wake_word": false`, or rename her with `"name"`.
 
-**Talk:** or hold **right ⌥**, say the task, let go. You'll hear a soft "tink" when she starts listening and a "pop"
+**Talk:** or hold **⌥ Option** (either one, on its own), say the task, let go. You'll hear a soft "tink" when she starts listening and a "pop"
 when she stops. She says "On it", does it, then tells you how it went. When she needs a yes or no (before sending
 or deleting anything), she asks out loud; answer by voice ("yes", "go ahead", "no") or type y or n.
 
@@ -180,7 +180,7 @@ voice and speech recognition) and Chrome add up fast on 16 GB. Freefall warns yo
 | How | What it does |
 |---|---|
 | **Escape** | Kill switch: stops at once, even mid-thought or mid-typing, and stops her talking and listening. It works in any app, so pressing Escape elsewhere while she works also stops her. To use another key, set `"kill_hotkey"` in the config, e.g. `"<ctrl>+<alt>+<cmd>+k"` |
-| Hold **right ⌥** | Talking over her interrupts whatever she's doing, and she listens to you instead |
+| Hold **⌥ Option** | Talking over her interrupts whatever she's doing, and she listens to you instead |
 | Move the mouse into any screen corner | Fail-safe stop for shortcuts |
 | **Ctrl+C** in Terminal | Stops the current task |
 
@@ -208,7 +208,7 @@ Create `~/.freefall/config.json` to change defaults, e.g.:
 ```
 This file stays on your Mac; it's not part of the repo. Other settings: `"voice"` (her voice; `say -v '?'` lists
 them, and more, like "Serena", can be downloaded in System Settings → Accessibility → Spoken Content), `"talk_key"`
-(default `"alt_r"`, the right Option key).
+(default `"alt"`: either Option key, held on its own).
 
 ## Phase 1 tests
 
