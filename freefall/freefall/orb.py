@@ -119,11 +119,11 @@ def clouds(orb: "Orb") -> list[tuple[float, float, float, float, float]]:
 # round each ring; talk: how much she swells while speaking. hue/span/sat: her colours, which run from `hue` to
 # `hue + span` around and across the rings (they're painted on, so you can see the sphere turn).
 IRIDESCENT = {
-    "idle":      dict(spin=0.35, tumble=22, precess=0.25, wave=0.5, speed=0.6, bright=0.85, talk=0.00, hue=0.80, span=-0.32, sat=0.80),
-    "listening": dict(spin=0.50, tumble=12, precess=0.30, wave=0.3, speed=0.8, bright=1.00, talk=0.00, hue=0.58, span=-0.16, sat=0.85),
-    "thinking":  dict(spin=1.60, tumble=38, precess=1.10, wave=1.6, speed=2.2, bright=1.00, talk=0.00, hue=0.92, span=-0.50, sat=0.85),
-    "working":   dict(spin=1.00, tumble=26, precess=0.60, wave=0.9, speed=1.4, bright=0.95, talk=0.00, hue=0.52, span=-0.20, sat=0.85),
-    "speaking":  dict(spin=0.70, tumble=18, precess=0.40, wave=0.8, speed=1.2, bright=1.05, talk=0.08, hue=0.92, span=0.20, sat=0.80),
+    "idle":      dict(spin=0.12, tumble=20, precess=0.10, wave=0.4, speed=0.35, bright=0.85, talk=0.00, hue=0.80, span=-0.32, sat=0.80),
+    "listening": dict(spin=0.16, tumble=12, precess=0.12, wave=0.3, speed=0.45, bright=1.00, talk=0.00, hue=0.58, span=-0.16, sat=0.85),
+    "thinking":  dict(spin=0.40, tumble=30, precess=0.30, wave=1.0, speed=0.9, bright=1.00, talk=0.00, hue=0.92, span=-0.50, sat=0.85),
+    "working":   dict(spin=0.28, tumble=24, precess=0.20, wave=0.7, speed=0.7, bright=0.95, talk=0.00, hue=0.52, span=-0.20, sat=0.85),
+    "speaking":  dict(spin=0.20, tumble=16, precess=0.15, wave=0.6, speed=0.6, bright=1.05, talk=0.08, hue=0.92, span=0.20, sat=0.80),
 }
 GLOW = (0.58, 0.36, 1.0)
 CAMERA = 4.0   # distance of the eye from the centre (in sphere radii): gives gentle perspective
@@ -154,14 +154,14 @@ class RingSphere:
         self.target = name if name in IRIDESCENT else "idle"
 
     def set_level(self, rms: float) -> None:
-        """The microphone's loudness (RMS). Scaled against your recent loudest, so quiet and loud voices both move it."""
+        """The loudness (RMS) of your voice on the microphone, or of hers as she speaks. Scaled against your recent loudest, so quiet and loud voices both move it."""
         self.peak = max(0.02, rms, self.peak * 0.99)
         self.level = max(0.0, min(1.0, (rms - 0.004) / (self.peak - 0.004))) ** 0.7
         self.heard_at = self.t
 
     def update(self, dt: float) -> None:
         self.t += dt
-        goal, k = IRIDESCENT[self.target], 1 - math.exp(-dt / 0.4)
+        goal, k = IRIDESCENT[self.target], 1 - math.exp(-dt / 0.9)    # moods blend slowly into each other
         for key in self.p:
             self.p[key] += (goal[key] - self.p[key]) * k
         if self.t - self.heard_at > 0.3:
@@ -177,8 +177,9 @@ class RingSphere:
         """Rings as runs of projected points sharing a colour: [(points, (r, g, b), alpha)], sphere radius 1,
         centre 0,0, y up."""
         p, t, loud = self.p, self.t, self.loud
-        # while she talks: uneven, syllable-like swells rather than a steady beat
-        syll = max(0.0, math.sin(t * 7.3) + 0.6 * math.sin(t * 11.1 + 1.0) + 0.4 * math.sin(t * 3.1)) / 2
+        # she swells with the loudness of the voice she hears or speaks; if no loudness is coming in while she
+        # talks, gentle uneven syllable-like swells stand in for it
+        syll = 0.0 if t - self.heard_at < 0.5 else max(0.0, math.sin(t * 7.3) + 0.6 * math.sin(t * 11.1 + 1.0) + 0.4 * math.sin(t * 3.1)) / 2
         pulse = 1 + p["talk"] * syll + 0.16 * loud
         wave_amp = 0.05 * p["wave"] + 0.09 * loud    # your voice ripples the rings
         bright = p["bright"] * (1 + 0.45 * loud)
@@ -190,7 +191,7 @@ class RingSphere:
         cz_, sz_ = math.cos(az), math.sin(az)
         cam = math.radians(12)
         cc, sc = math.cos(cam), math.sin(cam)
-        drift = 0.25 * t
+        drift = 0.12 * t
         out = []
         for i in range(n):
             f = (i + 0.5) / n

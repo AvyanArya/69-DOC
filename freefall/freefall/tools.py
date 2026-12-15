@@ -141,6 +141,29 @@ def glide_to(x: float, y: float, seconds: float = 0.45) -> None:
     Quartz.CGAssociateMouseAndMouseCursorPosition(True)   # your own mouse keeps control afterwards
 
 
+def point_at_front(seconds: float = 0.7) -> None:
+    """Glide the pointer over the window she just opened or used, so you can see where she's working.
+    (It only moves the pointer; nothing is clicked.)"""
+    try:
+        import Quartz
+        from AppKit import NSWorkspace
+
+        pid = NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier()
+        windows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly
+                                                    | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID)
+        for w in windows or []:
+            if w.get("kCGWindowOwnerPID") == pid and w.get("kCGWindowLayer") == 0:
+                b = w.get("kCGWindowBounds") or {}
+                x, y, width, height = b.get("X", 0), b.get("Y", 0), b.get("Width", 0), b.get("Height", 0)
+                if width > 200 and height > 150:
+                    glide_to(x + width / 2, y + min(height * 0.35, 260), seconds)
+                return
+    except Stopped:
+        raise
+    except Exception:
+        pass   # can't find the window: no harm, just don't point
+
+
 def click_at(x: float, y: float) -> str:
     import Quartz
 
@@ -179,11 +202,21 @@ def wait(seconds: float) -> str:
 
 # ------------------------------------------------------------------ looking (phase 1: just which app and page are in front)
 
+def _front_app() -> str:
+    """The frontmost app's name, instantly (no AppleScript)."""
+    try:
+        from AppKit import NSWorkspace
+
+        return str(NSWorkspace.sharedWorkspace().frontmostApplication().localizedName() or "")
+    except Exception:
+        return ""
+
+
 def front_window() -> dict:
     """The frontmost app, its window title and (for Chrome or Safari) the page address. Used to check each step."""
     info = {"app": "", "title": "", "url": ""}
     try:
-        info["app"] = _run(["osascript", "-e", 'tell application "System Events" to get name of first process whose frontmost is true'], 5)
+        info["app"] = _front_app() or _run(["osascript", "-e", 'tell application "System Events" to get name of first process whose frontmost is true'], 5)
         info["title"] = _run(["osascript", "-e", f'tell application "System Events" to tell process "{info["app"]}" to '
                                                 'if (count of windows) > 0 then get name of front window'], 5)
         if info["app"] == "Google Chrome":

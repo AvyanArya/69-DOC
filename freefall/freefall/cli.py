@@ -63,6 +63,7 @@ def main(argv: list[str] | None = None) -> None:
             from .voice import Ears, Mouth
 
             mouth = Mouth(cfg)
+            mouth.on_level = lambda rms: show(level=round(rms, 4))   # her orb moves with her voice
             KILL.on_press.append(mouth.stop)
             def listening() -> None:
                 mouth.stop()
@@ -162,7 +163,7 @@ def main(argv: list[str] | None = None) -> None:
     if switched:
         print("  " + switched)
     print(f"Loading the model ({cfg.model})…", end="", flush=True)
-    ff.brain.warm_up()
+    ff.warm_up()
     if mouth:
         print(" her voice…", end="", flush=True)
         mouth.warm_up()

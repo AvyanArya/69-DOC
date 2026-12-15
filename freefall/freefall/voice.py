@@ -38,6 +38,7 @@ class Mouth:
         self._threads: list[threading.Thread] = []
         self._proc = None
         self.note = ""
+        self.on_level: Callable[[float], None] | None = None   # told how loud she is as she speaks (for her orb)
 
     # ---------------------------------------------------------------- setup
     def warm_up(self) -> None:
@@ -102,12 +103,68 @@ class Mouth:
         except Exception:
             pass
 
+    def _level(self, value: float) -> None:
+        if self.on_level is not None:
+            try:
+                self.on_level(value)
+            except Exception:
+                pass
+
+    def _play_wav(self, path: str, stop: threading.Event) -> None:
+        """Play a WAV file, passing on how loud each moment is as it plays, so her orb moves with her voice."""
+        loudness = envelope(path)
+        self._proc = subprocess.Popen(["afplay", path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        start = time.time()
+        while self._proc and self._proc.poll() is None and not stop.is_set():
+            i = int((time.time() - start) / STEP)
+            if i < len(loudness):
+                self._level(loudness[i])
+            time.sleep(STEP)
+        self._level(0.0)
+
     def _say(self, text: str, stop: threading.Event) -> None:
+        """The Mac's voice. Each sentence is made into a sound file while the one before plays (it takes a moment,
+        so there are no gaps), then played. If that doesn't work, she just speaks it directly."""
+        import os
+        import queue as q
+        import re
+        import tempfile
+
         if stop.is_set():
             return
-        self._proc = subprocess.Popen(["say", "-v", self.cfg.say_voice, text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        while self._proc and self._proc.poll() is None and not stop.is_set():
-            time.sleep(0.05)
+        sentences = [x for x in re.split(r"(?<=[.!?])\s+", text) if x.strip()] or [text]
+        files: q.Queue = q.Queue(maxsize=2)
+        folder = tempfile.mkdtemp(prefix="freefall-voice-")
+
+        def make() -> None:
+            for n, sentence in enumerate(sentences):
+                if stop.is_set():
+                    break
+                path = os.path.join(folder, f"{n}.wav")
+                ok = subprocess.run(["say", "-v", self.cfg.say_voice, "-o", path, "--file-format=WAVE",
+                                     "--data-format=LEI16@22050", sentence],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
+                files.put((sentence, path if ok and os.path.exists(path) and os.path.getsize(path) > 1000 else None))
+            files.put(None)
+
+        threading.Thread(target=make, daemon=True).start()
+        while not stop.is_set():
+            item = files.get()
+            if item is None:
+                break
+            sentence, path = item
+            if path:
+                self._play_wav(path, stop)
+                os.remove(path)
+            else:                                   # couldn't make the file: speak it directly instead
+                self._proc = subprocess.Popen(["say", "-v", self.cfg.say_voice, sentence],
+                                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                while self._proc and self._proc.poll() is None and not stop.is_set():
+                    time.sleep(0.05)
+        try:
+            os.rmdir(folder)
+        except OSError:
+            pass
 
     def _kokoro(self, text: str, stop: threading.Event) -> None:
         """Make each sentence while the previous one plays, so there are no long gaps.
@@ -138,10 +195,15 @@ class Mouth:
             if audio is None:
                 break
             try:
+                loudness = _chunks_rms(audio, 24000)
                 sd.play(audio, 24000)
-                played = True
+                played, start = True, time.time()
                 while sd.get_stream().active and not stop.is_set():
-                    time.sleep(0.03)
+                    i = int((time.time() - start) / STEP)
+                    if i < len(loudness):
+                        self._level(loudness[i])
+                    time.sleep(STEP)
+                self._level(0.0)
             except Exception as exc:
                 problem.append(f"playback: {type(exc).__name__}: {exc}")
                 break
@@ -184,9 +246,49 @@ class Mouth:
             return
         with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
             f.write(audio)
+        wav = f.name[:-4] + ".wav"
+        # turn it into a WAV (with the Mac's own converter) so her orb can follow its loudness
+        if subprocess.run(["afconvert", "-f", "WAVE", "-d", "LEI16", f.name, wav],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            self._play_wav(wav, stop)
+            return
         self._proc = subprocess.Popen(["afplay", f.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         while self._proc and self._proc.poll() is None and not stop.is_set():
             time.sleep(0.05)
+
+
+STEP = 0.05   # seconds: how often her loudness is passed on while she speaks
+
+
+def _chunks_rms(audio, rate: int) -> list[float]:
+    """Loudness (RMS) of each STEP-long slice of a mono float array."""
+    import numpy as np
+
+    n = max(1, int(rate * STEP))
+    usable = len(audio) // n * n
+    if not usable:
+        return []
+    return [float(v) for v in np.sqrt(np.mean(np.asarray(audio[:usable], dtype=np.float32).reshape(-1, n) ** 2, axis=1))]
+
+
+def envelope(path: str) -> list[float]:
+    """Loudness of a 16-bit WAV file, slice by slice ([] if it can't be read)."""
+    import wave
+
+    import numpy as np
+
+    try:
+        with wave.open(path, "rb") as w:
+            rate, channels, width = w.getframerate(), w.getnchannels(), w.getsampwidth()
+            raw = w.readframes(w.getnframes())
+        if width != 2:
+            return []
+        audio = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
+        if channels > 1:
+            audio = audio.reshape(-1, channels).mean(axis=1)
+        return _chunks_rms(audio, rate)
+    except Exception:
+        return []
 
 
 # Natural-sounding female voices that come with macOS (free downloads), best first.

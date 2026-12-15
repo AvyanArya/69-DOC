@@ -162,3 +162,27 @@ def test_orb_has_several_colours_per_state():
             rs.update(1 / 12)
         colours = {tuple(round(c, 1) for c in colour) for _p, colour, _a in rs.runs()}
         assert len(colours) >= 4, state
+
+
+def test_small_talk_is_instant_and_the_rest_goes_to_the_model():
+    from freefall.agent import quick_reply
+
+    assert quick_reply("Hello Ava!").startswith("Hi")
+    assert quick_reply("Ava, what time is it?").startswith("It's")
+    assert quick_reply("thank you so much") == "You're welcome!"
+    for task in ("hi, open youtube", "hello can you search for cats", "what time is my meeting", "open notes"):
+        assert quick_reply(task) == "", task
+
+
+def test_each_message_continues_the_last_so_the_model_reuses_its_work(tmp_path):
+    from test_phase1 import make
+
+    ff = make(tmp_path, [{"thought": "", "action": "reply", "args": {"text": "Hi there"}, "last": True},
+                         {"thought": "", "action": "reply", "args": {"text": "Sure"}, "last": True}], dry_run=True)
+    seen = []
+    real = ff.brain.decide
+    ff.brain.decide = lambda messages, images=None: (seen.append([dict(m) for m in messages]), real(messages))[1]
+    ff.run("tell me something")
+    ff.run("and another thing")
+    first, second = seen
+    assert second[:len(first)] == first        # the second request starts with everything the first one sent

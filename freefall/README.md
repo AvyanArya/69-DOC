@@ -130,9 +130,16 @@ microphone, hotkeys and panel. Stop them all with `pkill -f freefall`, then star
 
 ## Speed and memory
 
-Freefall is set up to be light: the 4B model (3.3 GB, freed after 5 idle minutes), a macOS voice, and an orb that
-redraws 12 times a second while she's busy and 4 times a second while idle. Each step should take a few seconds on an
-M4. If she takes minutes or the Mac stutters, it has run out of memory and is swapping to disk: Jarvis (its own model,
+Freefall is set up to be light: the 4B model (3.3 GB, freed after 20 idle minutes), a macOS voice, and an orb that
+redraws 24 times a second while she listens or talks, 12 while she works, and 4 while idle.
+
+Why she's quick:
+- Small talk ("hello", "thanks", "what time is it?") is answered instantly, without the model.
+- She reads her instructions once, at start-up. Each new message is added to the end of the conversation, so the model
+  only reads the new part. After a long conversation it's condensed, and that one reply is a bit slower.
+- Her "thought" before each action is kept to a few words, because every word the model writes takes time.
+
+Each step should take a second or two on an M4. If she takes minutes or the Mac stutters, it has run out of memory and is swapping to disk: Jarvis (its own model,
 voice and speech recognition) and Chrome add up fast on 16 GB. Freefall warns you at start-up if the model doesn't fit or another model is loaded.
 - Quit Jarvis while using Freefall, and close heavy apps.
 - Stop any second copy of Freefall: `pkill -f freefall`.
@@ -219,8 +226,10 @@ Developer tests (no Mac needed): `.venv/bin/python -m pytest -q`
   screenshot fallback for those.
 - **Web pages in Chrome** are read once Chrome has been asked to share them; the very first read of a page can come
   back short. Asking her to "look again" helps.
-- **Speed:** each step waits for the model, roughly 2–5 seconds on an M4 with `qwen3.5:9b`. The first task after
-  starting also loads the model (~10 s).
+- **Speed:** each step waits for the model, about 1–2 seconds on an M4 with `qwen3.5:4b` (longer for long
+  replies). Start-up loads the model and has it read her instructions (~10 s).
+- **The pointer:** after each step she glides the pointer over the window she used, so you can follow along. To turn
+  that off, set `"show_cursor": false` in the config.
 - **Memory:** the 9B model uses ~6.6 GB. With Jarvis's model also loaded and Chrome open, 16 GB gets full. Close
   one, or use `--model qwen3.5:4b`.
 - **Gmail drafts** open in your default Chrome profile and need you to be signed in to Gmail there.

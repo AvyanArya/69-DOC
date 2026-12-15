@@ -27,6 +27,8 @@ class BrainError(RuntimeError):
 class Brain:
     def __init__(self, cfg):
         self.cfg = cfg
+        self.last_raw = ""
+        self.last_stats: dict = {}     # the latest reply exactly as the model wrote it (sent back verbatim, so Ollama can reuse its work)
 
     def _chat(self, messages: list[dict], images: list[str] | None = None) -> str:
         if images:  # phase 3: base64 screenshots go on the last message
@@ -53,6 +55,7 @@ class Brain:
                         raise BrainError(f"Ollama error: {chunk['error']}")
                     parts.append((chunk.get("message") or {}).get("content", ""))
                     if chunk.get("done"):
+                        self.last_stats = chunk      # timings: how much it read and wrote
                         break
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode(errors="replace")[:300]
@@ -68,22 +71,29 @@ class Brain:
     def decide(self, messages: list[dict], images: list[str] | None = None) -> tuple[dict, float]:
         """Ask for the next action. Returns (checked reply, seconds taken). Retries once on an invalid reply."""
         start = time.perf_counter()
-        raw = self._chat(messages, images)
+        raw = self.last_raw = self._chat(messages, images)
         try:
             return actions.parse(raw), time.perf_counter() - start
         except actions.InvalidReply as exc:
             retry = messages + [{"role": "assistant", "content": raw},
                                 {"role": "user", "content": f"That reply was invalid: {exc} Reply again with one valid JSON object."}]
-            raw = self._chat(retry, images)
+            raw = self.last_raw = self._chat(retry, images)
             try:
                 return actions.parse(raw), time.perf_counter() - start
             except actions.InvalidReply as exc2:
                 raise BrainError(f"The model gave an invalid reply twice ({exc2}).") from None
 
-    def warm_up(self) -> None:
-        """Load the model now, so the first task doesn't wait for it."""
-        body = {"model": self.cfg.model, "prompt": "", "keep_alive": self.cfg.keep_alive, "options": {"num_ctx": 6144}}
-        req = urllib.request.Request(self.cfg.ollama_url + "/api/generate", data=json.dumps(body).encode(),
+    def warm_up(self, messages: list[dict] | None = None) -> None:
+        """Load the model now, so the first task doesn't wait for it. Given her instructions, it reads them now too,
+        and Ollama keeps that work for the next message (as long as the instructions stay the same)."""
+        if messages:
+            body = {"model": self.cfg.model, "messages": messages, "stream": False, "think": False,
+                    "keep_alive": self.cfg.keep_alive, "options": {"temperature": 0, "num_ctx": 6144, "num_predict": 1}}
+            url = "/api/chat"
+        else:
+            body = {"model": self.cfg.model, "prompt": "", "keep_alive": self.cfg.keep_alive, "options": {"num_ctx": 6144}}
+            url = "/api/generate"
+        req = urllib.request.Request(self.cfg.ollama_url + url, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
             urllib.request.urlopen(req, timeout=180).read()

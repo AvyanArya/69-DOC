@@ -35,7 +35,7 @@ FINAL = {"reply", "ask_user", "done", "fail"}
 OLLAMA_FORMAT = {
     "type": "object",
     "properties": {
-        "thought": {"type": "string"},
+        "thought": {"type": "string", "maxLength": 60},   # a few words: every word she writes costs time
         "action": {"type": "string", "enum": list(ACTIONS)},
         "args": {"type": "object"},
         "last": {"type": "boolean"},

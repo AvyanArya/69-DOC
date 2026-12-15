@@ -14,7 +14,8 @@ class Config:
     # "qwen3.5:9b" (~6.6 GB) plans more reliably but is heavy on a 16 GB Mac that's also running other things.
     model: str = "qwen3.5:4b"
     ollama_url: str = "http://127.0.0.1:11434"
-    keep_alive: str = "5m"         # keep the model loaded between steps; freed after 5 idle minutes
+    keep_alive: str = "20m"        # keep the model loaded, so she answers quickly; freed after 20 idle minutes
+    show_cursor: bool = True       # after each step, glide the pointer to the window she just used, so you can follow
     max_steps: int = 15            # per task
     stuck_limit: int = 3           # this many failed or repeated steps in a row -> stop and ask
     browser: str = "Google Chrome"

@@ -153,12 +153,12 @@ def _run_panel() -> None:
         so light builds up where rings cross, like light rather than paint."""
         size = self.bounds().size.width
         cx = cy = size / 2
-        small = size < 100
-        R = size * (0.40 if small else 0.36)      # the small orb fills its circle
+        grown = max(0.0, min(1.0, (size - 56) / (ORB - 56)))   # 0 = the small corner orb, 1 = fully open
+        R = size * (0.40 - 0.04 * grown)           # the small orb fills its circle
         ctx = NSGraphicsContext.currentContext()
         ctx.saveGraphicsState()
         ctx.setCompositingOperation_(NSCompositingOperationPlusLighter)
-        runs = orb.runs(n=12 if small else 20, steps=28 if small else 40)
+        runs = orb.runs(n=20, steps=40)
         # pieces with (nearly) the same colour and brightness share one path: far fewer draw calls
         groups: dict = {}
         for pts, colour, alpha in runs:
@@ -170,7 +170,8 @@ def _run_panel() -> None:
             for x, y in pts[1:]:
                 path.lineToPoint_(NSMakePoint(cx + x * R, cy + y * R))
         # a soft glow in the rings' own colours, then the bright core (the small orb skips the glow)
-        passes = ((max(0.8, size / 140), 1.0, 0.0),) if small else ((size / 26, 0.18, 0.25), (max(0.8, size / 140), 0.95, 0.0))
+        passes = ((size / 26, 0.18 * grown, 0.25),) if grown > 0.05 else ()
+        passes += ((max(0.8, size / 140), 1.0 - 0.05 * grown, 0.0),)
         for width, gain, violet in passes:
             for (r, g, b, alpha), path in groups.items():
                 color(_mix((r, g, b), GLOW, violet), min(1.0, alpha * gain)).set()
@@ -232,8 +233,6 @@ def _run_panel() -> None:
     last = [_time.time()]
 
     # ---- full panel while she's busy; a small orb in the corner when she's idle
-    from Quartz import CABasicAnimation, CAMediaTimingFunction
-
     MINI = 56
     box_mini = orb_mini = NSMakeRect(W - MINI - 2, H - MINI - 2, MINI, MINI)
 
@@ -247,58 +246,76 @@ def _run_panel() -> None:
                 "title": NSMakeRect(x + 8, H - ORB - 28, w - 16, 20),
                 "body": NSMakeRect(x + 14, H - h + 8, w - 28, max(1, lines * 17 + 4))}
 
+    # ---- every change of size glides, drawn frame by frame at 60 a second, so nothing ever jumps
+    anim = {"timer": None, "src": None, "dst": None, "start": 0.0, "dur": 0.5, "spring": False}
+
+    def now_frames():
+        return {"box": blur.frame(), "orb": orb_view.frame(), "title": title.frame(), "body": body.frame(),
+                "radius": float(blur.layer().cornerRadius()), "text": float(title.alphaValue())}
+
+    def goal(mini: bool):
+        f = fitted()
+        if mini:
+            return dict(f, box=box_mini, orb=orb_mini, radius=MINI / 2, text=0.0)
+        return dict(f, radius=16.0, text=1.0)
+
+    def between(a, b, k):
+        return NSMakeRect(a.origin.x + (b.origin.x - a.origin.x) * k, a.origin.y + (b.origin.y - a.origin.y) * k,
+                          a.size.width + (b.size.width - a.size.width) * k, a.size.height + (b.size.height - a.size.height) * k)
+
+    def ease(x: float, spring: bool) -> float:
+        if spring:                                  # ease-out with a soft overshoot, like it's breathing out
+            c1 = 0.7
+            return 1 + (c1 + 1) * (x - 1) ** 3 + c1 * (x - 1) ** 2
+        return 4 * x ** 3 if x < 0.5 else 1 - (-2 * x + 2) ** 3 / 2      # ease in and out
+
+    def glide(dst, dur: float, spring: bool = False) -> None:
+        anim.update(src=now_frames(), dst=dst, start=_time.time(), dur=dur, spring=spring)
+        if anim["timer"] is None:
+            anim["timer"] = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 60, glider, "step:", None, True)
+
+    def glide_step() -> None:
+        x = min(1.0, (_time.time() - anim["start"]) / anim["dur"])
+        k = ease(x, anim["spring"])
+        src, dst = anim["src"], anim["dst"]
+        box = between(src["box"], dst["box"], k)
+        blur.setFrame_(box)
+        orb_view.setFrame_(between(src["orb"], dst["orb"], k))
+        title.setFrame_(between(src["title"], dst["title"], k))
+        body.setFrame_(between(src["body"], dst["body"], k))
+        radius = src["radius"] + (dst["radius"] - src["radius"]) * min(1.0, k)
+        blur.layer().setCornerRadius_(min(radius, box.size.width / 2, box.size.height / 2))
+        # words fade out quickly when closing, and in only once there's room for them when opening
+        fade = min(1.0, x * 2.5) if dst["text"] < src["text"] else max(0.0, (x - 0.45) / 0.55)
+        alpha = src["text"] + (dst["text"] - src["text"]) * fade
+        title.setAlphaValue_(alpha)
+        body.setAlphaValue_(alpha)
+        orb_view.setNeedsDisplay_(True)
+        if x >= 1.0 and anim["timer"] is not None:
+            anim["timer"].invalidate()
+            anim["timer"] = None
+
+    class Glider(NSView):
+        def step_(self, timer):
+            glide_step()
+
+    glider = Glider.alloc().init()
+
     def relayout() -> None:
         """Glide the open box to fit its contents (when a step is added or the list clears)."""
-        if mode["mini"]:
-            return
-        f = fitted()
-
-        def animate(ctx):
-            ctx.setDuration_(0.3)
-            ctx.setAllowsImplicitAnimation_(True)
-            blur.animator().setFrame_(f["box"])
-            orb_view.animator().setFrame_(f["orb"])
-            title.animator().setFrame_(f["title"])
-            body.animator().setFrame_(f["body"])
-
-        NSAnimationContext.runAnimationGroup_completionHandler_(animate, None)
+        if not mode["mini"]:
+            glide(goal(False), 0.35)
 
     _f = fitted()                                   # start out already hugging her
     blur.setFrame_(_f["box"]); orb_view.setFrame_(_f["orb"]); title.setFrame_(_f["title"]); body.setFrame_(_f["body"])
     mode = {"mini": False, "idle_since": _time.time(), "frame": 0}
 
     def set_mini(mini: bool) -> None:
-        """Shrink the whole box into a small orb in the corner, or grow it back out, smoothly."""
+        """Shrink the whole box into a small orb in the corner, or open it back out, smoothly."""
         if mode["mini"] == mini:
             return
         mode["mini"] = mini
-        # growing overshoots a little, like a spring; shrinking eases in gently
-        timing = (CAMediaTimingFunction.functionWithControlPoints____(0.4, 0.0, 0.2, 1.0) if mini
-                  else CAMediaTimingFunction.functionWithControlPoints____(0.3, 1.35, 0.45, 1.0))
-        duration = 0.45 if mini else 0.55
-        radius = CABasicAnimation.animationWithKeyPath_("cornerRadius")
-        radius.setFromValue_(16 if mini else MINI / 2)
-        radius.setToValue_(MINI / 2 if mini else 16)
-        radius.setDuration_(duration)
-        radius.setTimingFunction_(timing)
-        blur.layer().addAnimation_forKey_(radius, "radius")
-        blur.layer().setCornerRadius_(MINI / 2 if mini else 16)
-
-        f = fitted()
-
-        def animate(ctx):
-            ctx.setDuration_(duration)
-            ctx.setTimingFunction_(timing)
-            ctx.setAllowsImplicitAnimation_(True)
-            blur.animator().setFrame_(box_mini if mini else f["box"])
-            orb_view.animator().setFrame_(orb_mini if mini else f["orb"])
-            if not mini:
-                title.animator().setFrame_(f["title"])
-                body.animator().setFrame_(f["body"])
-            for text in (title, body):
-                text.animator().setAlphaValue_(0.0 if mini else 1.0)
-
-        NSAnimationContext.runAnimationGroup_completionHandler_(animate, None)
+        glide(goal(mini), 0.55 if mini else 0.65, spring=not mini)
         if mini:
             clicker.orderFrontRegardless()
         else:
