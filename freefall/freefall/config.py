@@ -20,7 +20,7 @@ class Config:
     browser: str = "Google Chrome"
     my_name: str = ""              # optional: lets "email myself" and "sign it from me" work
     my_email: str = ""
-    kill_hotkey: str = "<ctrl>+<alt>+<cmd>+k"
+    kill_hotkey: str = "<esc>"     # Escape stops her (anywhere on the Mac, while she's doing something)
     talk_key: str = "alt_r"        # hold to talk (right Option)
     tts: str = "kokoro"            # her voice engine: "kokoro" (free, local, natural), "elevenlabs" (opt-in), "say"
     voice: str = "af_heart"        # Kokoro voice: af_heart, af_bella, af_nicole (American); bf_emma, bf_isabella (British)

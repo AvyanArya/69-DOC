@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--no-panel", action="store_true", help="don't show the on-screen step panel")
     ap.add_argument("--model", help="Ollama model to use (default from config: qwen3.5:9b)")
     ap.add_argument("--check", action="store_true", help="check Ollama, the model and macOS permissions, then exit")
+    ap.add_argument("--test-voice", action="store_true", help="say a test sentence with each voice, reporting any problem")
     ap.add_argument("task", nargs="*", help="run one task and exit, instead of the prompt")
     a = ap.parse_args(argv)
 
@@ -32,6 +33,8 @@ def main(argv: list[str] | None = None) -> None:
         cfg.model = a.model
     if a.check:
         return check(cfg)
+    if a.test_voice:
+        return test_voice(cfg)
 
     inbox: queue.Queue = queue.Queue()   # ("typed" | "spoken", text) from the keyboard and the microphone
     busy = threading.Event()             # set while she's carrying out a task
@@ -94,7 +97,7 @@ def main(argv: list[str] | None = None) -> None:
     ff = Freefall(cfg, dry_run=a.dry_run, confirm=confirm, event=show)
     note = KILL.listen(cfg.kill_hotkey)
     print(f"Freefall · model {cfg.model}{' · DRY RUN (nothing is done)' if a.dry_run else ''}")
-    print(f"Kill switch: ⌃⌥⌘K (or Ctrl+C, or move the mouse into a screen corner). Log: {cfg.log_file}")
+    print(f"Kill switch: Escape (or Ctrl+C, or move the mouse into a screen corner). Log: {cfg.log_file}")
     for n in (note, voice_note):
         if n:
             print("  " + n)
@@ -170,6 +173,30 @@ def main(argv: list[str] | None = None) -> None:
         show(status="Ready")
         if kind == "spoken":
             print("freefall> ", end="", flush=True)
+
+
+def test_voice(cfg: Config) -> None:
+    """`python -m freefall --test-voice`: try each of her voices out loud and say exactly what goes wrong."""
+    import sounddevice as sd
+
+    from .voice import Mouth, eleven_key
+
+    try:
+        out = sd.query_devices(kind="output")
+        print(f"Sound goes to: {out['name']}  (change it in System Settings → Sound → Output)")
+    except Exception as exc:
+        print(f"✗ No sound output device found ({exc})")
+    for engine in ["kokoro", "say"] + (["elevenlabs"] if eleven_key() else []):
+        cfg.tts = engine
+        mouth = Mouth(cfg)
+        print(f"\n{engine}: loading…", flush=True)
+        mouth.warm_up()
+        if mouth.engine != engine:
+            print(f"  ✗ {mouth.note}")
+            continue
+        print(f"  speaking now. Can you hear: \"Hello, this is the {engine} voice\"?", flush=True)
+        mouth.say(f"Hello, this is the {engine} voice.", wait=True)
+        print("  " + (f"✗ {mouth.note}" if mouth.note else "✓ finished without errors"))
 
 
 def check(cfg: Config) -> None:

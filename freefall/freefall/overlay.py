@@ -53,7 +53,7 @@ def _run_panel() -> None:
     import time as _time
 
     from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered, NSBezierPath,
-                        NSColor, NSColorSpace, NSCompositingOperationPlusLighter, NSFont, NSGradient, NSGraphicsContext, NSMakePoint, NSMakeRect, NSPanel, NSScreen, NSStatusWindowLevel,
+                        NSAnimationContext, NSColor, NSColorSpace, NSCompositingOperationPlusLighter, NSFont, NSGradient, NSGraphicsContext, NSMakePoint, NSMakeRect, NSPanel, NSScreen, NSStatusWindowLevel,
                         NSTextField, NSTimer, NSView, NSVisualEffectView, NSWindowCollectionBehaviorCanJoinAllSpaces,
                         NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorStationary,
                         NSWindowStyleMaskBorderless, NSWindowStyleMaskNonactivatingPanel)
@@ -89,7 +89,11 @@ def _run_panel() -> None:
     blur.setWantsLayer_(True)
     blur.layer().setCornerRadius_(16)
     blur.layer().setMasksToBounds_(True)
-    panel.setContentView_(blur)
+    # the window never moves or resizes: the box, orb and text inside it animate, so it's smooth
+    root = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
+    root.setWantsLayer_(True)
+    panel.setContentView_(root)
+    root.addSubview_(blur)
 
     style = sys.argv[1] if len(sys.argv) > 1 else "iridescent"
     orb = RingSphere() if style == "iridescent" else Orb(style)
@@ -196,7 +200,9 @@ def _run_panel() -> None:
         NSGraphicsContext.restoreGraphicsState()
 
     orb_view = OrbView.alloc().initWithFrame_(NSMakeRect((W - ORB) / 2, H - ORB - 6, ORB, ORB))
-    blur.addSubview_(orb_view)
+    orb_view.setWantsLayer_(True)
+    orb_view.setLayerContentsRedrawPolicy_(2)   # redraw while it grows or shrinks
+    root.addSubview_(orb_view)
 
     def label(y, h, size, bold=False, alpha=1.0, centre=False):
         t = NSTextField.labelWithString_("")
@@ -206,7 +212,7 @@ def _run_panel() -> None:
         t.setMaximumNumberOfLines_(0)
         if centre:
             t.setAlignment_(1)
-        blur.addSubview_(t)
+        root.addSubview_(t)
         return t
 
     title = label(H - ORB - 30, 20, 13, bold=True, centre=True)
@@ -216,21 +222,40 @@ def _run_panel() -> None:
     last = [_time.time()]
 
     # ---- full panel while she's busy; a small orb in the corner when she's idle
-    MINI = 54
-    full_rect = NSMakeRect(screen.size.width - W - 16, screen.size.height - H - 44, W, H)
-    mini_rect = NSMakeRect(screen.size.width - MINI - 14, screen.size.height - MINI - 40, MINI, MINI)
+    from Quartz import CABasicAnimation, CAMediaTimingFunction
+
+    MINI = 56
+    box_full, box_mini = NSMakeRect(0, 0, W, H), NSMakeRect(W - MINI - 2, H - MINI - 2, MINI, MINI)
+    orb_full, orb_mini = NSMakeRect((W - ORB) / 2, H - ORB - 6, ORB, ORB), NSMakeRect(W - MINI - 2, H - MINI - 2, MINI, MINI)
     mode = {"mini": False, "idle_since": _time.time(), "frame": 0}
 
     def set_mini(mini: bool) -> None:
+        """Shrink the whole box into a small orb in the corner, or grow it back out, smoothly."""
         if mode["mini"] == mini:
             return
         mode["mini"] = mini
-        title.setHidden_(mini)
-        body.setHidden_(mini)
+        # growing overshoots a little, like a spring; shrinking eases in gently
+        timing = (CAMediaTimingFunction.functionWithControlPoints____(0.4, 0.0, 0.2, 1.0) if mini
+                  else CAMediaTimingFunction.functionWithControlPoints____(0.3, 1.35, 0.45, 1.0))
+        duration = 0.45 if mini else 0.55
+        radius = CABasicAnimation.animationWithKeyPath_("cornerRadius")
+        radius.setFromValue_(16 if mini else MINI / 2)
+        radius.setToValue_(MINI / 2 if mini else 16)
+        radius.setDuration_(duration)
+        radius.setTimingFunction_(timing)
+        blur.layer().addAnimation_forKey_(radius, "radius")
         blur.layer().setCornerRadius_(MINI / 2 if mini else 16)
-        panel.setFrame_display_animate_(mini_rect if mini else full_rect, True, True)
-        blur.setFrame_(NSMakeRect(0, 0, MINI, MINI) if mini else NSMakeRect(0, 0, W, H))
-        orb_view.setFrame_(NSMakeRect(0, 0, MINI, MINI) if mini else NSMakeRect((W - ORB) / 2, H - ORB - 6, ORB, ORB))
+
+        def animate(ctx):
+            ctx.setDuration_(duration)
+            ctx.setTimingFunction_(timing)
+            ctx.setAllowsImplicitAnimation_(True)
+            blur.animator().setFrame_(box_mini if mini else box_full)
+            orb_view.animator().setFrame_(orb_mini if mini else orb_full)
+            for text in (title, body):
+                text.animator().setAlphaValue_(0.0 if mini else 1.0)
+
+        NSAnimationContext.runAnimationGroup_completionHandler_(animate, None)
 
     def tick(_timer=None):
         now = _time.time()

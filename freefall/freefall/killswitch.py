@@ -1,4 +1,4 @@
-"""The kill switch: ⌃⌥⌘K (by default) stops everything Freefall is doing, at once.
+"""The kill switch: Escape (by default) stops everything Freefall is doing, at once.
 
 A global hotkey listener (pynput) runs in the background. Pressing it sets a flag; every action, and every few
 typed characters, checks that flag and stops. Throwing the mouse into a screen corner (pyautogui's fail-safe)

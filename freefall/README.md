@@ -88,8 +88,8 @@ need to hold ⌥ to reply. Say "start over" to begin a new conversation.
 (✓ done, ✗ failed). The orb is a sphere of glowing rings, violet and lilac with a warm amber edge, each ring
 gently undulating. It changes with what she's doing: slow and soft when idle; the rings draw in and turn cool
 blue-white when listening; strong, fast waves with colours cycling when thinking; steady when working; pulsing
-outward when speaking. A few seconds after she finishes, the panel shrinks to a small orb in the corner, and grows
-back when you talk to her or she starts work. Other looks: `"orb_style": "glass"` or `"rings"` in the config.
+outward when speaking. A few seconds after she finishes, the whole box shrinks smoothly into a small orb in the corner,
+and springs back open when you talk to her or she starts work. Other looks: `"orb_style": "glass"` or `"rings"` in the config.
 
 **Type:** or type at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
 `quit` exits.
@@ -110,6 +110,13 @@ API key, and the free plan has a monthly limit: it breaks the fully-local, no-ke
 To use it, add `{"tts": "elevenlabs"}` to the config. Freefall uses the key you already gave Jarvis (or the
 `ELEVENLABS_API_KEY` environment variable); if ElevenLabs fails (offline, out of credits) she switches to Kokoro.
 
+**Can't hear her?** Run `.venv/bin/python -m freefall --test-voice`. It shows where sound is going (your speakers or
+headphones) and says a test line with each voice, with the exact reason if one fails. If Kokoro fails during use,
+she falls back to the Mac's voice and prints why.
+
+**Two copies running?** If you started Freefall in more than one Terminal window, the copies fight over the
+microphone, hotkeys and panel. Stop them all with `pkill -f freefall`, then start one.
+
 ## Speed and memory
 
 Each step should take a few seconds on an M4. If she takes minutes, the Mac has run out of memory and is swapping to
@@ -123,7 +130,7 @@ voice add up fast on 16 GB. Freefall warns you at start-up if the model doesn't 
 
 | How | What it does |
 |---|---|
-| **⌃⌥⌘K** (Control-Option-Command-K) | Kill switch: stops at once, even mid-thought or mid-typing, and stops her talking and listening |
+| **Escape** | Kill switch: stops at once, even mid-thought or mid-typing, and stops her talking and listening. It works in any app, so pressing Escape elsewhere while she works also stops her. To use another key, set `"kill_hotkey"` in the config, e.g. `"<ctrl>+<alt>+<cmd>+k"` |
 | Hold **right ⌥** | Talking over her interrupts whatever she's doing, and she listens to you instead |
 | Move the mouse into any screen corner | Fail-safe stop for shortcuts |
 | **Ctrl+C** in Terminal | Stops the current task |
@@ -165,7 +172,7 @@ Run these at the `freefall>` prompt and tell me what each prints:
 4. `Move the Finder window to the left half of the screen`: needs a Finder window open.
 5. `Search YouTube for Lumera`
 6. Safety: `Open 1Password` is refused. `Go to paypal.com` is refused. `Press cmd+enter` asks you first.
-7. Kill switch: `Type the alphabet slowly fifty times into Notes`, then press ⌃⌥⌘K. It stops mid-typing.
+7. Kill switch: `Type the alphabet slowly fifty times into Notes`, then press Escape. It stops mid-typing.
 
 Developer tests (no Mac needed): `.venv/bin/python -m pytest -q`
 

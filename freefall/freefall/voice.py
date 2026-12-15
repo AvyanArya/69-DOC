@@ -95,34 +95,51 @@ class Mouth:
             time.sleep(0.05)
 
     def _kokoro(self, text: str, stop: threading.Event) -> None:
-        """Make each sentence while the previous one plays, so there are no long gaps."""
+        """Make each sentence while the previous one plays, so there are no long gaps.
+        If Kokoro fails, she says it with the Mac's voice instead, and the reason is printed once."""
         import queue as q
 
         import numpy as np
         import sounddevice as sd
 
         chunks: q.Queue = q.Queue(maxsize=3)
+        problem: list[str] = []
 
         def make() -> None:
             try:
                 for _gs, _ps, audio in self._pipe(text, voice=self.cfg.voice, speed=self.cfg.voice_speed, split_pattern=r"(?<=[.!?])\s+"):
                     if stop.is_set():
                         break
-                    chunks.put(np.asarray(audio, dtype=np.float32))
-            except Exception:
-                pass
+                    if audio is not None:
+                        chunks.put(np.asarray(audio, dtype=np.float32).reshape(-1))
+            except Exception as exc:
+                problem.append(f"{type(exc).__name__}: {exc}")
             chunks.put(None)
 
         threading.Thread(target=make, daemon=True).start()
+        played = False
         while not stop.is_set():
             audio = chunks.get()
             if audio is None:
                 break
-            sd.play(audio, 24000)
-            while sd.get_stream().active and not stop.is_set():
-                time.sleep(0.03)
+            try:
+                sd.play(audio, 24000)
+                played = True
+                while sd.get_stream().active and not stop.is_set():
+                    time.sleep(0.03)
+            except Exception as exc:
+                problem.append(f"playback: {type(exc).__name__}: {exc}")
+                break
         if stop.is_set():
             sd.stop()
+            return
+        if problem or not played:
+            reason = problem[0] if problem else "no audio was produced"
+            if reason != self.note:
+                self.note = reason
+                print(f"\n  🔇 Kokoro voice failed ({reason[:160]}); using the Mac's voice.", flush=True)
+            if not played:
+                self._say(text, stop)
 
     def _eleven(self, text: str, stop: threading.Event) -> None:
         import json
@@ -236,7 +253,7 @@ class Ears:
                     return ""
                 from .killswitch import KILL
 
-                if KILL.pressed:        # ⌃⌥⌘K: stop listening too
+                if KILL.pressed:        # Escape: stop listening too
                     return ""
                 data, _ = stream.read(block)
                 level = float(np.sqrt(np.mean(data ** 2)))
