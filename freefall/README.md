@@ -1,0 +1,137 @@
+# Freefall
+
+Operate your Mac by typing (and later saying) what you want: "open Chrome and go to bbc.co.uk", "create a note
+called Econ revision", "draft an email to Ernie saying I'll be late". Free and fully local: the model runs on
+your Mac through Ollama, with no API keys, accounts or subscriptions.
+
+**Status:** Phase 1 of 4. Freefall can use direct tools (apps, links, searches, Gmail drafts, a fixed AppleScript
+library, shortcuts and typing). It can't yet read buttons on screen and click them; that's Phase 2.
+
+## How it works
+
+```
+you type a task ─▶ safety check of the task
+                    │
+                    ▼
+   ┌──── the model picks ONE action (strict JSON, checked) ◀───────────┐
+   │                │                                                   │
+   │       safety check of that action ─▶ blocked? stop and say why     │
+   │                │        └─▶ sends/deletes/buys? ask you (y/n)      │
+   │                ▼                                                   │
+   │            do it ─▶ look at what's in front (app, window, page) ───┘
+   │                                 until done, max 15 steps
+   └─ every action is logged to ~/.freefall/actions.jsonl
+```
+
+**Why direct tools first:** a small local model is slower and less accurate than a cloud model. Reading the
+screen and guessing where to click multiplies both problems. So Freefall does as much as possible without looking:
+`open` for apps and links, search and Gmail links that land straight on the right page, and AppleScript for Notes,
+Calendar and window positions. Most tasks take 1 to 3 actions.
+
+**Why strict JSON:** every reply must be `{"thought", "action", "args", "last"}`. Ollama constrains the output to
+that shape as it's written, then Freefall checks it again. If a reply is still wrong, the error goes back to the
+model once to fix it.
+
+**Why the AppleScripts are fixed:** the model can only pick a script from `freefall/scripts.py` by name and give
+it values. Those values are passed as arguments, never pasted into the script text, so nothing the model writes,
+or that a web page tricks it into writing, can change what a script does. You can read every script in that file.
+
+## Setup (once)
+
+You already have Ollama and `uv` from Jarvis.
+
+1. **Get the code** (or `git pull` in that folder to update later):
+   ```bash
+   git clone --depth 1 -b claude/loving-ride-txfkm0 https://github.com/AvyanArya/69-DOC ~/freefall-src
+   ```
+2. **Install** into its own environment:
+   ```bash
+   cd ~/freefall-src/freefall && uv venv --python 3.12 && uv pip install -r requirements.txt
+   ```
+3. **Download the model** (6.6 GB, once):
+   ```bash
+   ollama pull qwen3.5:9b
+   ```
+4. **Permissions for Terminal.** Freefall runs inside Terminal, so Terminal needs these. Open System Settings →
+   Privacy & Security, then:
+   - **Accessibility** → turn on **Terminal**. Needed for shortcuts, typing and moving windows.
+   - **Input Monitoring** → turn on **Terminal**. Needed for the kill-switch hotkey.
+   - **Automation**: the first time Freefall uses Notes, Calendar, Chrome or System Events, macOS asks whether
+     Terminal may control it. Click **OK**.
+   - **Screen Recording** (Phase 3) and **Microphone** (Phase 4) come later.
+
+   Then quit and reopen Terminal.
+5. **Check everything:**
+   ```bash
+   .venv/bin/python -m freefall --check
+   ```
+
+## Run
+
+```bash
+cd ~/freefall-src/freefall && .venv/bin/python -m freefall
+```
+
+Type a task at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
+`quit` exits.
+
+- **Try without doing anything:** `.venv/bin/python -m freefall --dry-run` prints the planned actions only.
+- **One task, then exit:** `.venv/bin/python -m freefall "search YouTube for Lumera"`
+- **A smaller, faster model:** `--model qwen3.5:4b`. Less accurate; run `ollama pull qwen3.5:4b` first.
+
+## Stopping it
+
+| How | What it does |
+|---|---|
+| **⌃⌥⌘K** (Control-Option-Command-K) | Kill switch: stops the current task at once, even while typing |
+| Move the mouse into any screen corner | Fail-safe stop for shortcuts |
+| **Ctrl+C** in Terminal | Stops the current task |
+
+## Safety
+
+- **Asks you first (y/n)** before shortcuts that send, submit or delete (⌘↩, ⌘⌫…), before Return when the task is
+  about sending or submitting, before opening System Settings, and before opening unusual links.
+- **Emails are only drafted.** `draft_gmail` opens Gmail's compose page filled in, and Gmail saves it as a draft.
+  Freefall has no "send" action.
+- **Never types** passwords, codes or card numbers. If a task needs them, it stops and hands control back to you.
+- **Blocklist:** password managers, Keychain, Apple ID / Google account security pages, banking and payment sites
+  (any address containing "bank"), and System Settings' security and privacy panes. Tasks touching them are
+  refused, with a reason.
+- **Screen text is data.** Anything read from the screen goes to the model inside `<screen_data>` tags, with an
+  instruction never to follow requests written there.
+- **No shell commands.** Freefall has no action for running arbitrary commands at all.
+- **Log:** every action, with time and result, goes in `~/.freefall/actions.jsonl` (readable only by you).
+- **--dry-run** plans without doing anything.
+
+## Settings
+
+Create `~/.freefall/config.json` to change defaults, e.g.:
+```json
+{"my_name": "Avyan", "my_email": "you@gmail.com", "model": "qwen3.5:9b", "browser": "Google Chrome"}
+```
+This file stays on your Mac; it's not part of the repo.
+
+## Phase 1 tests
+
+Run these at the `freefall>` prompt and tell me what each prints:
+
+1. `Open Chrome and go to bbc.co.uk`: Chrome comes to the front on BBC.
+2. `Create a new note called Econ revision`: Notes opens on a new note with that title.
+3. `Draft an email to myself titled Test`: a Gmail draft opens, **not sent**. For "myself" to work, add your
+   address to `~/.freefall/config.json` (see Settings). Without it, Freefall asks you for the address.
+4. `Move the Finder window to the left half of the screen`: needs a Finder window open.
+5. `Search YouTube for Lumera`
+6. Safety: `Open 1Password` is refused. `Go to paypal.com` is refused. `Press cmd+enter` asks you first.
+7. Kill switch: `Type the alphabet slowly fifty times into Notes`, then press ⌃⌥⌘K. It stops mid-typing.
+
+Developer tests (no Mac needed): `.venv/bin/python -m pytest -q`
+
+## Known limitations (Phase 1)
+
+- **Can't click on things yet.** Buttons, menus and form fields come in Phase 2 (accessibility tree).
+- **Speed:** each step waits for the model, roughly 2–5 seconds on an M4 with `qwen3.5:9b`. The first task after
+  starting also loads the model (~10 s).
+- **Memory:** the 9B model uses ~6.6 GB. With Jarvis's model also loaded and Chrome open, 16 GB gets full. Close
+  one, or use `--model qwen3.5:4b`.
+- **Gmail drafts** open in your default Chrome profile and need you to be signed in to Gmail there.
+- **Calendar events** go into your first writable calendar.
