@@ -1,17 +1,26 @@
-"""The typed REPL:  python -m freefall [--dry-run] [--model NAME]"""
+"""The prompt:  python -m freefall [--dry-run] [--no-voice] [--model NAME]
+
+Type a task, or hold right ⌥ and say it. Both go into one queue and run one at a time.
+"""
 from __future__ import annotations
 
 import argparse
+import queue
+import re
 import sys
+import threading
 
 from .agent import Freefall
 from .config import Config
 from .killswitch import KILL
 
+YES = re.compile(r"^\s*(y|yes|yeah|yep|sure|ok|okay|go ahead|do it|confirm)\b", re.I)
+
 
 def main(argv: list[str] | None = None) -> None:
-    ap = argparse.ArgumentParser(prog="freefall", description="Operate your Mac by typing what you want.")
+    ap = argparse.ArgumentParser(prog="freefall", description="Operate your Mac by typing or saying what you want.")
     ap.add_argument("--dry-run", action="store_true", help="plan and print actions without doing them")
+    ap.add_argument("--no-voice", action="store_true", help="typing only: no push-to-talk, no spoken replies")
     ap.add_argument("--model", help="Ollama model to use (default from config: qwen3.5:9b)")
     ap.add_argument("--check", action="store_true", help="check Ollama, the model and macOS permissions, then exit")
     ap.add_argument("task", nargs="*", help="run one task and exit, instead of the prompt")
@@ -22,35 +31,92 @@ def main(argv: list[str] | None = None) -> None:
         cfg.model = a.model
     if a.check:
         return check(cfg)
-    ff = Freefall(cfg, dry_run=a.dry_run)
 
+    inbox: queue.Queue = queue.Queue()   # ("typed" | "spoken", text) from the keyboard and the microphone
+    mouth = ears = None
+    voice_note = ""
+    if not a.no_voice and not a.task:
+        try:
+            from .voice import Ears, Mouth
+
+            mouth = Mouth(cfg.voice)
+            KILL.on_press.append(mouth.stop)
+            ears = Ears(lambda text: inbox.put(("spoken", text)), cfg.speech_model, cfg.talk_key, on_start=mouth.stop)
+        except Exception as exc:
+            voice_note = f"Voice is off ({type(exc).__name__}: {exc}). Run: .venv/bin/pip install -r requirements.txt"
+
+    def say(text: str) -> None:
+        if mouth:
+            mouth.say(text)
+
+    def confirm(question: str) -> bool:
+        """Ask out loud and on screen; answer by voice ("yes", "go ahead") or by typing y/n."""
+        print(f"  ⚠️  {question} Go ahead? (y/n)", flush=True)
+        say(question + " Shall I go ahead?")
+        kind, answer = inbox.get()
+        if kind == "spoken":
+            print(f"  🎙  {answer}")
+        return bool(YES.match(answer))
+
+    ff = Freefall(cfg, dry_run=a.dry_run, confirm=confirm)
     note = KILL.listen(cfg.kill_hotkey)
     print(f"Freefall · model {cfg.model}{' · DRY RUN (nothing is done)' if a.dry_run else ''}")
     print(f"Kill switch: ⌃⌥⌘K (or Ctrl+C, or move the mouse into a screen corner). Log: {cfg.log_file}")
-    if note:
-        print("  " + note)
+    for n in (note, voice_note):
+        if n:
+            print("  " + n)
     print("Loading the model…", end="", flush=True)
     ff.brain.warm_up()
+    if ears:
+        print(" and speech recognition (the first time it downloads ~480 MB)…", end="", flush=True)
+        try:
+            ears.warm_up()
+            ears.start()
+        except Exception as exc:
+            ears = None
+            print(f"\n  Voice input is off ({type(exc).__name__}: {exc}).", end="")
     print(" ready.\n")
+    if ears:
+        print("Hold right ⌥ and speak, or type a task.\n")
+        say("Ready when you are.")
 
     if a.task:
         print("→ " + ff.run(" ".join(a.task)))
         return
+
+    def keyboard_reader() -> None:
+        while True:
+            try:
+                line = input("freefall> ")
+            except (EOFError, KeyboardInterrupt):
+                inbox.put(("typed", "quit"))
+                return
+            inbox.put(("typed", line))
+
+    threading.Thread(target=keyboard_reader, daemon=True).start()
     while True:
         try:
-            task = input("freefall> ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
+            kind, task = inbox.get()
+        except KeyboardInterrupt:
             return
+        task = task.strip()
         if task.lower() in ("quit", "exit", "q"):
+            say("Goodbye.")
             return
         if not task:
             continue
+        if kind == "spoken":
+            print(f"\n🎙  {task}")
+            say("On it.")
         try:
-            print("→ " + ff.run(task) + "\n")
+            result = ff.run(task)
         except KeyboardInterrupt:
             KILL.press()
-            print("→ Stopped.\n")
+            result = "Stopped."
+        print("→ " + result + "\n")
+        say(re.sub(r"https?://\S+", "the page", result))
+        if kind == "spoken":
+            print("freefall> ", end="", flush=True)
 
 
 def check(cfg: Config) -> None:
@@ -60,7 +126,7 @@ def check(cfg: Config) -> None:
     import urllib.request
 
     def line(ok: bool, what: str, fix: str = "") -> None:
-        print(f"  {'✓' if ok else '✗'} {what}" + ("" if ok else f"\n      → {fix}"))
+        print(f"  {'✓' if ok else '✗'} {what}" + ("" if ok else f"\n      → {fix}"), flush=True)
 
     print("Freefall check\n")
     try:
@@ -75,7 +141,7 @@ def check(cfg: Config) -> None:
         r = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=15)
         return r.returncode == 0, (r.stderr or r.stdout).strip()
 
-    ok, msg = osa('tell application "System Events" to get name of first process whose frontmost is true')
+    ok, _ = osa('tell application "System Events" to get name of first process whose frontmost is true')
     line(ok, "Accessibility / controlling System Events",
          "System Settings → Privacy & Security → Accessibility → turn on Terminal (and allow it to control System Events if asked)")
     try:
@@ -89,6 +155,18 @@ def check(cfg: Config) -> None:
          "System Settings → Privacy & Security → Input Monitoring → turn on Terminal, then restart Terminal")
     r = subprocess.run(["open", "-Ra", cfg.browser], capture_output=True)
     line(r.returncode == 0, f"{cfg.browser} is installed", f"Install it, or set \"browser\" in ~/.freefall/config.json")
+    try:
+        import mlx_whisper  # noqa: F401
+        import sounddevice as sd
+
+        sd.query_devices(kind="input")
+        line(True, "Voice: speech recognition and a microphone are available")
+    except Exception as exc:
+        line(False, "Voice: speech recognition and a microphone are available",
+             f"Run: .venv/bin/pip install -r requirements.txt  ({type(exc).__name__})")
+    voices = subprocess.run(["say", "-v", "?"], capture_output=True, text=True).stdout
+    line(cfg.voice.split()[0] in voices, f"Her voice ({cfg.voice}) is installed",
+         "Pick another from: say -v '?'  and set \"voice\" in ~/.freefall/config.json")
 
 
 if __name__ == "__main__":

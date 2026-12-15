@@ -4,7 +4,7 @@ Operate your Mac by typing (and later saying) what you want: "open Chrome and go
 called Econ revision", "draft an email to Ernie saying I'll be late". Free and fully local: the model runs on
 your Mac through Ollama, with no API keys, accounts or subscriptions.
 
-**Status:** Phase 1 of 4. Freefall can use direct tools (apps, links, searches, Gmail drafts, a fixed AppleScript
+**Status:** Phase 1 of 4, plus voice: hold right ⌥ to talk to her, and she answers out loud. Freefall can use direct tools (apps, links, searches, Gmail drafts, a fixed AppleScript
 library, shortcuts and typing). It can't yet read buttons on screen and click them; that's Phase 2.
 
 ## How it works
@@ -58,7 +58,8 @@ You already have Ollama and `uv` from Jarvis.
    - **Input Monitoring** → turn on **Terminal**. Needed for the kill-switch hotkey.
    - **Automation**: the first time Freefall uses Notes, Calendar, Chrome or System Events, macOS asks whether
      Terminal may control it. Click **OK**.
-   - **Screen Recording** (Phase 3) and **Microphone** (Phase 4) come later.
+   - **Microphone**: the first time you hold right ⌥, macOS asks whether Terminal may use the microphone. Click **OK**.
+   - **Screen Recording** comes in Phase 3.
 
    Then quit and reopen Terminal.
 5. **Check everything:**
@@ -72,18 +73,23 @@ You already have Ollama and `uv` from Jarvis.
 cd ~/freefall-src/freefall && .venv/bin/python -m freefall
 ```
 
-Type a task at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
+**Talk:** hold **right ⌥**, say the task, let go. You'll hear a soft "tink" when she starts listening and a "pop"
+when she stops. She says "On it", does it, then tells you how it went. When she needs a yes or no (before sending
+or deleting anything), she asks out loud; answer by voice ("yes", "go ahead", "no") or type y or n.
+
+**Type:** or type a task at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
 `quit` exits.
 
 - **Try without doing anything:** `.venv/bin/python -m freefall --dry-run` prints the planned actions only.
 - **One task, then exit:** `.venv/bin/python -m freefall "search YouTube for Lumera"`
+- **Typing only, no voice:** `--no-voice`
 - **A smaller, faster model:** `--model qwen3.5:4b`. Less accurate; run `ollama pull qwen3.5:4b` first.
 
 ## Stopping it
 
 | How | What it does |
 |---|---|
-| **⌃⌥⌘K** (Control-Option-Command-K) | Kill switch: stops the current task at once, even while typing |
+| **⌃⌥⌘K** (Control-Option-Command-K) | Kill switch: stops the current task at once, even while typing, and stops her talking |
 | Move the mouse into any screen corner | Fail-safe stop for shortcuts |
 | **Ctrl+C** in Terminal | Stops the current task |
 
@@ -109,7 +115,9 @@ Create `~/.freefall/config.json` to change defaults, e.g.:
 ```json
 {"my_name": "Avyan", "my_email": "you@gmail.com", "model": "qwen3.5:9b", "browser": "Google Chrome"}
 ```
-This file stays on your Mac; it's not part of the repo.
+This file stays on your Mac; it's not part of the repo. Other settings: `"voice"` (her voice; `say -v '?'` lists
+them, and more, like "Serena", can be downloaded in System Settings → Accessibility → Spoken Content), `"talk_key"`
+(default `"alt_r"`, the right Option key).
 
 ## Phase 1 tests
 
@@ -126,7 +134,15 @@ Run these at the `freefall>` prompt and tell me what each prints:
 
 Developer tests (no Mac needed): `.venv/bin/python -m pytest -q`
 
+## Voice tests
+
+1. Hold right ⌥, say "search YouTube for Lumera", let go. She says "On it", the search opens, she says it's done.
+2. Hold right ⌥, say "draft an email to Ernie saying I'll be late". A Gmail draft opens (not sent).
+3. While she's talking, hold right ⌥: she stops talking and listens.
+
 ## Known limitations (Phase 1)
+
+- **Voice:** the first start downloads the speech model (~480 MB), once. Speech is understood in English only.
 
 - **Can't click on things yet.** Buttons, menus and form fields come in Phase 2 (accessibility tree).
 - **Speed:** each step waits for the model, roughly 2–5 seconds on an M4 with `qwen3.5:9b`. The first task after

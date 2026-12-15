@@ -17,9 +17,15 @@ class KillSwitch:
     def __init__(self) -> None:
         self._flag = threading.Event()
         self._listener = None
+        self.on_press: list = []   # also stop these (e.g. her speaking)
 
     def press(self) -> None:
         self._flag.set()
+        for fn in self.on_press:
+            try:
+                fn()
+            except Exception:
+                pass
         print("\n  ⛔ Kill switch: stopping.", flush=True)
 
     def reset(self) -> None:

@@ -21,6 +21,9 @@ class Config:
     my_name: str = ""              # optional: lets "email myself" and "sign it from me" work
     my_email: str = ""
     kill_hotkey: str = "<ctrl>+<alt>+<cmd>+k"
+    talk_key: str = "alt_r"        # hold to talk (right Option)
+    voice: str = "Samantha"        # her voice for `say`; `say -v '?'` lists them (e.g. "Serena", "Kate" if downloaded)
+    speech_model: str = "mlx-community/whisper-small.en-mlx"
     log_file: str = str(HOME / "actions.jsonl")
 
     @classmethod
