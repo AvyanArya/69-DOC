@@ -169,8 +169,8 @@ def _run_panel() -> None:
             path.moveToPoint_(NSMakePoint(cx + pts[0][0] * R, cy + pts[0][1] * R))
             for x, y in pts[1:]:
                 path.lineToPoint_(NSMakePoint(cx + x * R, cy + y * R))
-        # a soft violet glow, then the bright core (the small orb skips the glow)
-        passes = ((max(0.8, size / 140), 1.0, 0.0),) if small else ((size / 26, 0.16, 0.7), (max(0.8, size / 140), 0.95, 0.0))
+        # a soft glow in the rings' own colours, then the bright core (the small orb skips the glow)
+        passes = ((max(0.8, size / 140), 1.0, 0.0),) if small else ((size / 26, 0.18, 0.25), (max(0.8, size / 140), 0.95, 0.0))
         for width, gain, violet in passes:
             for (r, g, b, alpha), path in groups.items():
                 color(_mix((r, g, b), GLOW, violet), min(1.0, alpha * gain)).set()
@@ -310,8 +310,9 @@ def _run_panel() -> None:
         idle = orb.target == "idle"
         if idle and not mode["mini"] and now - mode["idle_since"] > 4:
             set_mini(True)                              # shrink to the corner a few seconds after finishing
-        if mode["frame"] % (3 if idle and mode["mini"] else 1):
-            return                                      # idle and small: 4 frames a second is plenty
+        lively = orb.target in ("listening", "speaking")
+        if mode["frame"] % (6 if idle and mode["mini"] else 1 if lively else 2):
+            return      # 24 frames a second while she listens or talks, 12 while busy, 4 when idle and small
         orb.update(min(0.15, now - last[0]))
         last[0] = now
         orb_view.setNeedsDisplay_(True)
@@ -364,6 +365,8 @@ def _run_panel() -> None:
     def handle(msg: dict) -> None:
         if msg.get("clear"):
             steps.clear()
+        if "level" in msg and hasattr(orb, "set_level"):
+            orb.set_level(float(msg["level"]))      # your voice's loudness, while she listens
         if "status" in msg:
             title.setStringValue_(msg["status"])
             orb.set_state(state_for(msg["status"]))
@@ -411,7 +414,7 @@ def _run_panel() -> None:
             tick()
 
     ticker = Ticker.alloc().init()
-    NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 12, ticker, "tick:", None, True)
+    NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 24, ticker, "tick:", None, True)
     threading.Thread(target=reader, daemon=True).start()
     panel.orderFrontRegardless()
     AppHelper.runEventLoop(main=lambda argv: app.run(), installInterrupt=True)

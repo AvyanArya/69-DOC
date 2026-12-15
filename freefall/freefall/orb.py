@@ -116,16 +116,18 @@ def clouds(orb: "Orb") -> list[tuple[float, float, float, float, float]]:
 
 # How each state moves the sphere. spin: turns per second around its own axis; tumble: how far (degrees) that axis
 # tips over; precess: how fast the tipped axis swings round (a gyroscope's wobble); wave/speed: the ripples running
-# round each ring; pulse: swelling with speech; cool: shift towards blue-white.
+# round each ring; talk: how much she swells while speaking. hue/span/sat: her colours, which run from `hue` to
+# `hue + span` around and across the rings (they're painted on, so you can see the sphere turn).
 IRIDESCENT = {
-    "idle":      dict(spin=0.35, tumble=22, precess=0.25, wave=0.5, speed=0.6, bright=0.80, pulse=0.00, cool=0.0),
-    "listening": dict(spin=0.50, tumble=10, precess=0.30, wave=0.3, speed=0.8, bright=1.00, pulse=0.03, cool=0.6),
-    "thinking":  dict(spin=1.60, tumble=38, precess=1.10, wave=1.6, speed=2.2, bright=1.00, pulse=0.02, cool=0.0),
-    "working":   dict(spin=1.00, tumble=26, precess=0.60, wave=0.9, speed=1.4, bright=0.95, pulse=0.00, cool=0.3),
-    "speaking":  dict(spin=0.70, tumble=18, precess=0.40, wave=0.8, speed=1.2, bright=1.10, pulse=0.07, cool=0.0),
+    "idle":      dict(spin=0.35, tumble=22, precess=0.25, wave=0.5, speed=0.6, bright=0.85, talk=0.00, hue=0.80, span=-0.32, sat=0.80),
+    "listening": dict(spin=0.50, tumble=12, precess=0.30, wave=0.3, speed=0.8, bright=1.00, talk=0.00, hue=0.58, span=-0.16, sat=0.85),
+    "thinking":  dict(spin=1.60, tumble=38, precess=1.10, wave=1.6, speed=2.2, bright=1.00, talk=0.00, hue=0.92, span=-0.50, sat=0.85),
+    "working":   dict(spin=1.00, tumble=26, precess=0.60, wave=0.9, speed=1.4, bright=0.95, talk=0.00, hue=0.52, span=-0.20, sat=0.85),
+    "speaking":  dict(spin=0.70, tumble=18, precess=0.40, wave=0.8, speed=1.2, bright=1.05, talk=0.08, hue=0.92, span=0.20, sat=0.80),
 }
-CORE, GLOW, WARM, COOL = (0.95, 0.93, 1.0), (0.58, 0.36, 1.0), (1.0, 0.62, 0.38), (0.72, 0.88, 1.0)
+GLOW = (0.58, 0.36, 1.0)
 CAMERA = 4.0   # distance of the eye from the centre (in sphere radii): gives gentle perspective
+HUES = 6       # colour steps along a ring (more = smoother, but more to draw)
 
 
 def _mix(a, b, k):
@@ -139,21 +141,33 @@ def _smooth(lo, hi, x):
 
 class RingSphere:
     """A sphere made of latitude rings, rotating in 3D: it spins on its axis while that axis tips and swings
-    round. Points are lit by depth (the far side is dim) and a warm light from the right."""
+    round. Colours are painted onto the rings, the far side is dim, and it swells with the loudness of your voice."""
 
     def __init__(self) -> None:
         self.p = dict(IRIDESCENT["idle"])
         self.target = "idle"
         self.t = self.spin = self.precess = self.travel = 0.0
+        self.level = self.loud = 0.0     # your voice: the latest loudness (0-1), and a smoothed version
+        self.peak, self.heard_at = 0.05, -1.0
 
     def set_state(self, name: str) -> None:
         self.target = name if name in IRIDESCENT else "idle"
+
+    def set_level(self, rms: float) -> None:
+        """The microphone's loudness (RMS). Scaled against your recent loudest, so quiet and loud voices both move it."""
+        self.peak = max(0.02, rms, self.peak * 0.99)
+        self.level = max(0.0, min(1.0, (rms - 0.004) / (self.peak - 0.004))) ** 0.7
+        self.heard_at = self.t
 
     def update(self, dt: float) -> None:
         self.t += dt
         goal, k = IRIDESCENT[self.target], 1 - math.exp(-dt / 0.4)
         for key in self.p:
             self.p[key] += (goal[key] - self.p[key]) * k
+        if self.t - self.heard_at > 0.3:
+            self.level = 0.0                         # the microphone went quiet / closed
+        # quick to swell when you speak, a little slower to settle
+        self.loud += (self.level - self.loud) * (1 - math.exp(-dt / (0.04 if self.level > self.loud else 0.14)))
         # angles accumulate, so changing speed never makes it jump
         self.spin += dt * self.p["spin"] * 2 * math.pi * 0.25
         self.precess += dt * self.p["precess"]
@@ -162,8 +176,12 @@ class RingSphere:
     def runs(self, n: int = 20, steps: int = 40, bins: int = 3):
         """Rings as runs of projected points sharing a colour: [(points, (r, g, b), alpha)], sphere radius 1,
         centre 0,0, y up."""
-        p, t = self.p, self.t
-        pulse = 1 + p["pulse"] * math.sin(t * 9.0) * (0.6 + 0.4 * math.sin(t * 2.3))
+        p, t, loud = self.p, self.t, self.loud
+        # while she talks: uneven, syllable-like swells rather than a steady beat
+        syll = max(0.0, math.sin(t * 7.3) + 0.6 * math.sin(t * 11.1 + 1.0) + 0.4 * math.sin(t * 3.1)) / 2
+        pulse = 1 + p["talk"] * syll + 0.16 * loud
+        wave_amp = 0.05 * p["wave"] + 0.09 * loud    # your voice ripples the rings
+        bright = p["bright"] * (1 + 0.45 * loud)
         # the axis tips by `tumble` degrees, in a direction that swings round over time
         tip = math.radians(p["tumble"])
         ax, az = tip * math.cos(self.precess), tip * math.sin(self.precess)
@@ -172,16 +190,17 @@ class RingSphere:
         cz_, sz_ = math.cos(az), math.sin(az)
         cam = math.radians(12)
         cc, sc = math.cos(cam), math.sin(cam)
+        drift = 0.25 * t
         out = []
         for i in range(n):
             f = (i + 0.5) / n
             lat = (f - 0.5) * math.pi
             r0, y0 = math.cos(lat), math.sin(lat)
             band = 0.6 + 0.4 * math.sin(f * 9 - self.travel)          # a slow travelling band of brightness
-            run, key_prev, meta = [], None, None
+            run, key_prev = [], None
             for s in range(steps + 1):
                 u = 2 * math.pi * s / steps
-                wave = 0.05 * p["wave"] * math.sin(3 * u + lat * 5 - self.travel * 1.4)
+                wave = wave_amp * math.sin(3 * u + lat * 5 - self.travel * 1.4)
                 r = r0 * (1 + wave) * pulse
                 x, y, z = r * math.cos(u), (y0 + 0.5 * wave * r0) * pulse, r * math.sin(u)
                 x, z = x * cy_ + z * sy_, -x * sy_ + z * cy_                # spin round its own axis
@@ -191,22 +210,23 @@ class RingSphere:
                 scale = CAMERA / (CAMERA - z)                              # perspective: nearer is bigger
                 px, py = x * scale, y * scale
                 depth = (z + 1) / 2                                        # 0 = far side, 1 = nearest
-                key = (min(bins, int(depth * (bins + 1))), min(bins - 1, int(_smooth(0.2, 1.0, px) * bins)))
+                # colour is fixed to the ring (it turns with the sphere), drifting slowly over time
+                shade = 0.5 + 0.5 * math.sin(u + f * 2.5 + drift)
+                key = (min(bins, int(depth * (bins + 1))), min(HUES - 1, int(shade * HUES)))
                 if key != key_prev and run:
-                    out.append(self._finish(run, key_prev, band))
+                    out.append(self._finish(run, key_prev, band, bright))
                     run = [run[-1]]
                 key_prev = key
                 run.append((px, py))
-            out.append(self._finish(run, key_prev, band))
+            out.append(self._finish(run, key_prev, band, bright))
         return out
 
-    def _finish(self, pts, key, band):
-        depth_bin, warm_bin = key
-        depth = depth_bin / 3
-        colour = _mix(CORE, GLOW, (1 - depth) * 0.65)                     # far side melts into violet
-        colour = _mix(colour, WARM, warm_bin / 3 * 0.45 * depth)            # light catches the right-hand edge
-        colour = _mix(colour, COOL, self.p["cool"] * 0.6)
-        alpha = band * self.p["bright"] * (0.18 + 0.82 * depth ** 1.3)
+    def _finish(self, pts, key, band, bright):
+        depth_bin, hue_bin = key
+        depth, p = depth_bin / 3, self.p
+        colour = hsv(p["hue"] + p["span"] * (hue_bin + 0.5) / HUES, p["sat"], 1.0)
+        colour = _mix(colour, (1.0, 1.0, 1.0), 0.18 * depth * depth)       # the nearest edges catch white light
+        alpha = band * bright * (0.18 + 0.82 * depth ** 1.3)
         return pts, colour, max(0.0, min(1.0, alpha))
 
 

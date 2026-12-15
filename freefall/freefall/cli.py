@@ -49,7 +49,11 @@ def main(argv: list[str] | None = None) -> None:
         tools.on_click = lambda x, y: panel.send(ring=[x, y])
         tools.on_move = lambda x, y: panel.send(cursor=[x, y])
 
+    shown = {"status": "Ready", "said": 0}
+
     def show(**msg) -> None:
+        if "status" in msg:
+            shown["status"] = msg["status"]
         if panel:
             panel.send(**msg)
     mouth = ears = None
@@ -66,14 +70,33 @@ def main(argv: list[str] | None = None) -> None:
                     KILL.press()
                 show(status="Listening")
 
-            ears = Ears(lambda text: inbox.put(("spoken", text)), cfg.speech_model, cfg.talk_key, on_start=listening)
+            ears = Ears(lambda text: inbox.put(("spoken", text)), cfg.speech_model, cfg.talk_key, on_start=listening,
+                        on_level=lambda rms: show(level=round(rms, 4)))
         except Exception as exc:
             voice_note = f"Voice is off ({type(exc).__name__}: {exc}). Run: .venv/bin/pip install -r requirements.txt"
 
     def say(text: str, wait: bool = False) -> None:
-        if mouth:
-            show(status="Speaking")
-            mouth.say(text, wait=wait)
+        if not mouth:
+            return
+        shown["said"] += 1
+        mine = shown["said"]
+        show(status="Speaking")
+        mouth.say(text, wait=wait)
+
+        def settle() -> None:
+            """Once she's actually finished talking, stop showing "Speaking" (unless something else took over)."""
+            import time
+
+            time.sleep(0.3)
+            while mouth.speaking():
+                time.sleep(0.1)
+            if shown["said"] == mine and shown["status"] == "Speaking":
+                show(status="Ready")
+
+        if wait:
+            settle()
+        else:
+            threading.Thread(target=settle, daemon=True).start()
 
     def hear_answer() -> str:
         """After she asks something: listen for the answer hands-free (no key needed)."""

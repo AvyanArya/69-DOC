@@ -130,3 +130,35 @@ def test_wake_word_matching():
     assert w.pattern.match("Eva?")
     assert not w.pattern.match("Ever since then")
     assert not w.pattern.match("Have a look at this")
+
+
+def test_orb_moves_with_your_voice_and_settles_when_quiet():
+    from freefall.orb import RingSphere
+
+    def size(rs):
+        return max(abs(x) for pts, _c, _a in rs.runs() for x, _y in pts)
+
+    rs = RingSphere()
+    rs.set_state("listening")
+    for _ in range(30):
+        rs.update(1 / 24)
+    quiet = size(rs)
+    for _ in range(6):
+        rs.set_level(0.15)
+        rs.update(1 / 24)
+    assert rs.loud > 0.5 and size(rs) > quiet * 1.08      # it swells while you talk
+    for _ in range(24):                                     # mic goes quiet: no more levels arrive
+        rs.update(1 / 24)
+    assert rs.loud < 0.1
+
+
+def test_orb_has_several_colours_per_state():
+    from freefall.orb import IRIDESCENT, RingSphere
+
+    for state in IRIDESCENT:
+        rs = RingSphere()
+        rs.set_state(state)
+        for _ in range(60):
+            rs.update(1 / 12)
+        colours = {tuple(round(c, 1) for c in colour) for _p, colour, _a in rs.runs()}
+        assert len(colours) >= 4, state

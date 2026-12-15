@@ -226,8 +226,11 @@ class Ears:
     """Push-to-talk: records while the hotkey is held, then transcribes and calls on_text with the words."""
 
     def __init__(self, on_text: Callable[[str], None], model: str = "mlx-community/whisper-small.en-mlx",
-                 key: str = "alt_r", on_start: Callable[[], None] | None = None) -> None:
+                 key: str = "alt_r", on_start: Callable[[], None] | None = None,
+                 on_level: Callable[[float], None] | None = None) -> None:
         self.on_text, self.model, self.key_name, self.on_start = on_text, model, key, on_start
+        self.on_level = on_level      # told how loud you are while recording (so her orb can move with your voice)
+        self._level_at = 0.0
         self._frames: list = []
         self._stream = None
         self._held = False
@@ -268,8 +271,24 @@ class Ears:
         with self._lock:
             self._frames = []
             self._stream = sd.InputStream(samplerate=RATE, channels=1, dtype="float32",
-                                          callback=lambda data, n, t, status: self._frames.append(data.copy()))
+                                          callback=lambda data, n, t, status: self._heard(data))
             self._stream.start()
+
+    def _heard(self, data) -> None:
+        self._frames.append(data.copy())
+        self._report(data)
+
+    def _report(self, data) -> None:
+        """Pass on the loudness, about 20 times a second."""
+        if self.on_level is None or time.time() - self._level_at < 0.05:
+            return
+        import numpy as np
+
+        self._level_at = time.time()
+        try:
+            self.on_level(float(np.sqrt(np.mean(data ** 2))))
+        except Exception:
+            pass
 
     def listen_once(self, wait_for_speech: float = 6.0, end_silence: float = 1.1, longest: float = 30.0) -> str:
         """Hands-free: listen for one answer without holding the key. Waits up to wait_for_speech seconds for you
@@ -290,6 +309,7 @@ class Ears:
                     return ""
                 data, _ = stream.read(block)
                 level = float(np.sqrt(np.mean(data ** 2)))
+                self._report(data)
                 total += 0.05
                 noise = level if noise is None else min(noise * 1.02 + 1e-5, level) if not started else noise
                 loud = level > max(0.01, (noise or 0) * 3)
