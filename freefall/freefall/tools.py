@@ -134,15 +134,20 @@ def front_window() -> dict:
     return info
 
 
+BROWSERS = {"safari": "Safari", "chrome": "Google Chrome", "google chrome": "Google Chrome", "firefox": "Firefox",
+            "arc": "Arc", "edge": "Microsoft Edge", "brave": "Brave Browser"}
+
+
 def execute(action: str, args: dict, browser: str) -> str:
     """Run one checked action. Returns a short result for the model; raises ToolError or Stopped."""
     KILL.check()
     if action == "open_app":
         return open_app(args["name"])
+    named = BROWSERS.get(str(args.get("browser", "")).strip().lower(), browser)  # a browser you asked for by name
     if action == "open_url":
-        return open_url(args["url"], browser)
+        return open_url(args["url"], named)
     if action == "web_search":
-        return web_search(args["query"], args.get("site") or "google", browser)
+        return web_search(args["query"], args.get("site") or "google", named)
     if action == "draft_gmail":
         return draft_gmail(args["to"], args.get("subject", ""), args.get("body", ""), browser)
     if action == "run_applescript":

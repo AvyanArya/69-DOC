@@ -5,6 +5,7 @@ actions worked. Phase 2 adds reading the app's accessibility tree, so it can cli
 """
 from __future__ import annotations
 
+import re
 import time
 from datetime import datetime
 from typing import Callable
@@ -29,6 +30,7 @@ How to work:
 - Prefer the most direct action: web_search for searching, open_url for a known site, draft_gmail for emails,
   the AppleScript library for Notes, Reminders, Calendar, music and window positions. Most tasks need 1 to 3 actions.
 - open_url, web_search and draft_gmail open the browser themselves: never open_app the browser first.
+  If the user names a browser ("in Safari"), pass it as args.browser instead.
 - Don't wait after opening a page or searching; the user can see the result.
 - Set "last": true on the action that completes the task, so you don't need an extra "done" step.
   Examples:
@@ -53,11 +55,15 @@ class Freefall:
         self.log = ActionLog(self.cfg.log_file)
         self.confirm = confirm or (lambda q: input(f"  ⚠️  {q} Go ahead? (y/n) ").strip().lower() in ("y", "yes"))
         self.out = out
+        self.browser = self.cfg.browser
 
     # ------------------------------------------------------------------ one task
     def run(self, task: str) -> str:
         """Carry out a task. Returns what happened, in one sentence."""
         KILL.reset()
+        # a browser named in the task ("open Safari and search…") is used for every link and search in it
+        named = [v for k, v in tools.BROWSERS.items() if re.search(rf"\b{k}\b", task.lower())]
+        self.browser = named[0] if named else self.cfg.browser
         verdict = safety.check_task(task)
         if not verdict.allow:
             self.log.write(task=task, event="refused", reason=verdict.reason)
@@ -104,7 +110,7 @@ class Freefall:
                 result = "(dry run: not actually done; assume it worked)"
             else:
                 try:
-                    result = tools.execute(action, args, self.cfg.browser)
+                    result = tools.execute(action, args, self.browser)
                 except Stopped:
                     self.log.write(task=task, step=step, action=action, args=args, event="killed")
                     return "Stopped by the kill switch."
@@ -150,7 +156,7 @@ class Freefall:
         """A quick check that the action had the effect we expected. Returns '' if fine, else a note."""
         if action not in ("open_app", "open_url", "web_search", "draft_gmail"):
             return ""
-        expected = args["name"] if action == "open_app" else self.cfg.browser
+        expected = args["name"] if action == "open_app" else tools.BROWSERS.get(str(args.get("browser", "")).lower(), self.browser)
         for _ in range(6):  # apps can take a moment to come to the front
             front = tools.front_window()["app"]
             if front and (front.lower() in expected.lower() or expected.lower() in front.lower()):

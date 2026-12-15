@@ -158,3 +158,13 @@ def test_screen_is_sent_as_data(tmp_path, fake_mac):
                          {"action": "done", "args": {"summary": "ok"}}])
     ff.run("go to the bbc")
     assert "<screen_data>" in ff.brain.seen[-1] and "Web address: https://www.bbc.co.uk" in ff.brain.seen[-1]
+
+
+def test_browser_named_in_task_is_used(tmp_path, monkeypatch):
+    used = []
+    monkeypatch.setattr(tools, "execute", lambda a, args, b: used.append(b) or "ok")
+    monkeypatch.setattr(tools, "front_window", lambda: {"app": "Safari", "title": "", "url": ""})
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    ff = make(tmp_path, [{"thought": "s", "action": "web_search", "args": {"query": "Nvidia earnings"}, "last": True}])
+    ff.run("Open Safari and search for Nvidia earnings")
+    assert used == ["Safari"]

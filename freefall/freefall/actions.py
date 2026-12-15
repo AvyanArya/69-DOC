@@ -13,8 +13,8 @@ from . import scripts
 # name -> (required args, optional args, what it does). Every arg value is a string unless noted.
 ACTIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...], str]] = {
     "open_app":       (("name",), (), 'Open or switch to a Mac app, e.g. "Notes", "Google Chrome".'),
-    "open_url":       (("url",), (), "Open a web address in the browser."),
-    "web_search":     (("query",), ("site",), 'Search the web. site is "google" (default) or "youtube".'),
+    "open_url":       (("url",), ("browser",), 'Open a web address. browser only if the user named one, e.g. "Safari".'),
+    "web_search":     (("query",), ("site", "browser"), 'Search the web. site is "google" (default) or "youtube". browser only if the user named one.'),
     "draft_gmail":    (("to",), ("subject", "body"), "Open a Gmail draft in the browser, filled in. It is NOT sent."),
     "run_applescript": (("script",), ("params",), "Run a script from the fixed library by name. params is an object."),
     "hotkey":         (("keys",), (), 'Press a keyboard shortcut, e.g. "cmd+t", "cmd+l", "escape".'),
