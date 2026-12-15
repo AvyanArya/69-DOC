@@ -18,7 +18,7 @@ INTERACTIVE = {
     "AXLink", "AXComboBox", "AXSlider", "AXDisclosureTriangle", "AXTab", "AXMenuItem", "AXIncrementor",
     "AXSearchField", "AXCell", "AXHeading",
 }
-MAX_VISIT = 4000     # nodes looked at
+MAX_VISIT = 1500     # nodes looked at (big web pages are cut short rather than read for many seconds)
 MAX_ELEMENTS = 90    # elements shown to the model (fewer = faster thinking)
 
 
@@ -48,6 +48,29 @@ def _attr(el, name):
 
     err, value = AXUIElementCopyAttributeValue(el, name, None)
     return value if err == 0 else None
+
+
+def _several(el, names):
+    """Several attributes in one call (much faster than one call each). Missing ones come back as None."""
+    from ApplicationServices import AXUIElementCopyMultipleAttributeValues
+
+    err, values = AXUIElementCopyMultipleAttributeValues(el, names, 0, None)
+    if err != 0 or values is None:
+        return [None] * len(names)
+    out = []
+    for v in values:
+        out.append(v if isinstance(v, (str, list, tuple)) or (v is not None and not _is_error(v)) else None)
+    return out
+
+
+def _is_error(v) -> bool:
+    """AX returns a special error value in place of an attribute it doesn't have."""
+    try:
+        from ApplicationServices import AXValueGetType, kAXValueAXErrorType
+
+        return AXValueGetType(v) == kAXValueAXErrorType
+    except Exception:
+        return False
 
 
 def _frame(el):
@@ -111,8 +134,8 @@ def snapshot() -> tuple[str, list[Element]]:
     while queue and visited < MAX_VISIT and len(found) < MAX_ELEMENTS:
         el = queue.pop(0)
         visited += 1
-        role = _text(_attr(el, "AXRole"))
-        sub = _text(_attr(el, "AXSubrole"))
+        role, sub, children = _several(el, ["AXRole", "AXSubrole", "AXChildren"])
+        role, sub = _text(role), _text(sub)
         if sub == "AXSearchField":
             role = "AXSearchField"
         if role in INTERACTIVE or sub == "AXSecureTextField":
@@ -123,7 +146,7 @@ def snapshot() -> tuple[str, list[Element]]:
                 if key not in seen and (label or role in ("AXTextField", "AXTextArea", "AXSearchField", "AXComboBox")):
                     seen.add(key)
                     found.append(Element(len(found) + 1, role, label, *frame, secure=sub == "AXSecureTextField", ref=el))
-        queue.extend(_attr(el, "AXChildren") or [])
+        queue.extend(children or [])
     return name, found
 
 

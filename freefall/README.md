@@ -76,7 +76,12 @@ You already have Ollama and `uv` from Jarvis.
 cd ~/freefall-src/freefall && .venv/bin/python -m freefall
 ```
 
-**Talk:** hold **right ⌥**, say the task, let go. You'll hear a soft "tink" when she starts listening and a "pop"
+**Call her by name:** say **"Ava"** and she opens and listens, or say it all at once: "Ava, search YouTube for
+Lumera". You can also **click her small orb** in the corner. Her name is checked on your Mac, only for short bursts
+of speech, so it's light, but the Mac shows the microphone as in use while it's on. Turn it off with
+`"wake_word": false`, or rename her with `"name"`.
+
+**Talk:** or hold **right ⌥**, say the task, let go. You'll hear a soft "tink" when she starts listening and a "pop"
 when she stops. She says "On it", does it, then tells you how it went. When she needs a yes or no (before sending
 or deleting anything), she asks out loud; answer by voice ("yes", "go ahead", "no") or type y or n.
 

@@ -21,13 +21,20 @@ import threading
 class Overlay:
     """Starts the panel process and sends it messages. If anything goes wrong it quietly does nothing."""
 
-    def __init__(self, style: str = "iridescent") -> None:
+    def __init__(self, style: str = "iridescent", on_click=None) -> None:
         self.proc = None
         try:
             self.proc = subprocess.Popen([sys.executable, "-m", "freefall.overlay", style], stdin=subprocess.PIPE,
-                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
+                                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         except Exception:
             self.proc = None
+        if self.proc and on_click:
+            def listen() -> None:   # the panel prints "open" when you click the orb
+                for line in self.proc.stdout:
+                    if line.strip() == "open":
+                        on_click()
+
+            threading.Thread(target=listen, daemon=True).start()
 
     def send(self, **msg) -> None:
         if not self.proc or self.proc.poll() is not None:
@@ -82,7 +89,8 @@ def _run_panel() -> None:
         return NSColor.colorWithCalibratedRed_green_blue_alpha_(rgb[0], rgb[1], rgb[2], a)
 
     # the panel, top right: the orb, her status, then the steps
-    panel = floating(NSMakeRect(screen.size.width - W - 16, screen.size.height - H - 44, W, H))
+    full_rect = NSMakeRect(screen.size.width - W - 16, screen.size.height - H - 44, W, H)
+    panel = floating(full_rect)
     blur = NSVisualEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
     blur.setMaterial_(13)        # HUD window material
     blur.setState_(1)            # always active
@@ -145,8 +153,8 @@ def _run_panel() -> None:
         so light builds up where rings cross, like light rather than paint."""
         size = self.bounds().size.width
         cx = cy = size / 2
-        R = size * 0.36
         small = size < 100
+        R = size * (0.40 if small else 0.36)      # the small orb fills its circle
         ctx = NSGraphicsContext.currentContext()
         ctx.saveGraphicsState()
         ctx.setCompositingOperation_(NSCompositingOperationPlusLighter)
@@ -257,6 +265,10 @@ def _run_panel() -> None:
                 text.animator().setAlphaValue_(0.0 if mini else 1.0)
 
         NSAnimationContext.runAnimationGroup_completionHandler_(animate, None)
+        if mini:
+            clicker.orderFrontRegardless()
+        else:
+            clicker.orderOut_(None)
 
     def tick(_timer=None):
         now = _time.time()
@@ -283,6 +295,37 @@ def _run_panel() -> None:
 
     def hide_ring():
         ring.orderOut_(None)
+
+    # a soft glowing halo that follows the cursor while she's moving it
+    class Halo(NSView):
+        def drawRect_(self, rect):
+            NSGradient.alloc().initWithStartingColor_endingColor_(
+                NSColor.colorWithCalibratedRed_green_blue_alpha_(0.75, 0.55, 1.0, 0.55),
+                NSColor.colorWithCalibratedRed_green_blue_alpha_(0.75, 0.55, 1.0, 0.0)) \
+                .drawInBezierPath_relativeCenterPosition_(NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(0, 0, 70, 70)), NSMakePoint(0, 0))
+
+    halo = floating(NSMakeRect(0, 0, 70, 70))
+    halo.setContentView_(Halo.alloc().initWithFrame_(NSMakeRect(0, 0, 70, 70)))
+    halo_seen = [0.0]
+
+    def hide_halo():
+        if _time.time() - halo_seen[0] > 0.9:
+            halo.orderOut_(None)
+
+    # the small orb can be clicked: it opens the panel and Freefall starts listening
+    class Clickable(NSView):
+        def acceptsFirstMouse_(self, event):
+            return True
+
+        def mouseDown_(self, event):
+            print("open", flush=True)
+            set_mini(False)
+            orb.set_state("listening")
+
+    clicker = floating(NSMakeRect(full_rect.origin.x + W - MINI - 2, full_rect.origin.y + H - MINI - 2, MINI, MINI))
+    clicker.setIgnoresMouseEvents_(False)
+    clicker.setLevel_(NSStatusWindowLevel + 1)
+    clicker.setContentView_(Clickable.alloc().initWithFrame_(NSMakeRect(0, 0, MINI, MINI)))
 
     def handle(msg: dict) -> None:
         if msg.get("clear"):
@@ -311,6 +354,12 @@ def _run_panel() -> None:
             AppHelper.callLater(0.6, hide_ring)
         if msg.get("hide"):
             panel.orderOut_(None)
+        if "cursor" in msg:
+            x, y = msg["cursor"]
+            halo.setFrameOrigin_((x - 35, screen.size.height - y - 35))
+            halo.orderFrontRegardless()
+            halo_seen[0] = _time.time()
+            AppHelper.callLater(1.0, hide_halo)
 
     def reader() -> None:
         for line in sys.stdin:

@@ -16,7 +16,7 @@ from .config import Config
 from .killswitch import KILL, Stopped
 from .log import ActionLog
 
-SYSTEM = """You are Freefall, the user's assistant on their Mac. You talk with them, help them plan, and operate their Mac
+SYSTEM = """You are {name}, the user's assistant on their Mac (the app is called Freefall). You talk with them, help them plan, and operate their Mac
 for them one action at a time.
 Reply with ONE JSON object and nothing else:
 {{"thought": "<one short sentence>", "action": "<action>", "args": {{...}}, "last": <true if this action finishes the task>}}
@@ -84,7 +84,7 @@ class Freefall:
         if not verdict.allow:
             self.log.write(task=task, event="refused", reason=verdict.reason)
             return verdict.reason
-        system = SYSTEM.format(actions=actions.describe(), scripts=scripts.describe(), browser=self.cfg.browser,
+        system = SYSTEM.format(name=self.cfg.name, actions=actions.describe(), scripts=scripts.describe(), browser=self.cfg.browser,
                                now=datetime.now().strftime("%A %d %B %Y, %H:%M"),
                                me=(f"\n- The user is {self.cfg.my_name or 'the user'}" + (f", email {self.cfg.my_email}" if self.cfg.my_email else "")
                                    + ' ("me", "myself").') if (self.cfg.my_name or self.cfg.my_email) else "")
@@ -160,16 +160,16 @@ class Freefall:
 
             # look, and check it worked
             if not self.dry_run:
-                time.sleep(0.8 if action in ("open_app", "open_url", "web_search", "draft_gmail") else 0.25)
-            # read the window's controls when working inside an app (or once the quick way hasn't finished the task)
-            full = action in ("look", "click_element", "type_into", "scroll") or step >= 2
+                time.sleep(0.4 if action in ("open_app", "open_url", "web_search", "draft_gmail") else 0.15)
+            # read the window's controls only when working inside an app (reading a big web page takes time)
+            full = action in ("look", "click_element", "type_into", "scroll") or (not ok and action in ("hotkey", "type_text"))
             screen = self._look(full=full)
             check = self._verify(action, args) if ok and not self.dry_run else ""
             ok = ok and not check
             self.out(f"      {'✓' if ok else '✗'} {result}{'  ' + check if check else ''}   ({time.perf_counter() - started:.1f}s)")
             self.event(step="", ok=ok)
 
-            if ok and reply["last"]:
+            if ok and (reply["last"] or (step == 1 and _one_step(task, action))):
                 return result if not self.dry_run else f"(dry run) {reply['thought']}"
 
             # stuck: failures, or the same action again and again (even with other steps in between)
@@ -230,12 +230,21 @@ class Freefall:
         if action not in ("open_app", "open_url", "web_search", "draft_gmail"):
             return ""
         expected = args["name"] if action == "open_app" else tools.BROWSERS.get(str(args.get("browser", "")).lower(), self.browser)
-        for _ in range(6):  # apps can take a moment to come to the front
+        for _ in range(10):  # apps can take a moment to come to the front
             front = tools.front_window()["app"]
             if front and (front.lower() in expected.lower() or expected.lower() in front.lower()):
                 return ""
-            time.sleep(0.5)
+            time.sleep(0.25)
         return f"(Check: expected {expected} in front, but it's {front or 'something else'}.)"
+
+
+ONE_STEP = {"open_url", "web_search", "draft_gmail", "run_applescript", "open_app"}
+
+
+def _one_step(task: str, action: str) -> bool:
+    """A simple request ("search YouTube for X", "make a note called Y") is done once its one action works, so
+    don't spend another round trip asking the model. Anything with "and", "then" etc. goes back to the model."""
+    return action in ONE_STEP and not re.search(r"\b(and|then|after|also|plus|before|click|type|fill|scroll|reply|tell me|read)\b|[,;]", task.lower())
 
 
 def _say_step(action: str, args: dict, target, browser: str) -> str:

@@ -18,6 +18,8 @@ class Config:
     max_steps: int = 15            # per task
     stuck_limit: int = 3           # this many failed or repeated steps in a row -> stop and ask
     browser: str = "Google Chrome"
+    name: str = "Ava"              # what she's called (and the word that wakes her)
+    wake_word: bool = True         # listen for her name; the Mac shows the microphone in use while this is on
     my_name: str = ""              # optional: lets "email myself" and "sign it from me" work
     my_email: str = ""
     kill_hotkey: str = "<esc>"     # Escape stops her (anywhere on the Mac, while she's doing something)

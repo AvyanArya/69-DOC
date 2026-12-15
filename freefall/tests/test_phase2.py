@@ -108,3 +108,25 @@ def test_new_actions_are_checked():
         actions.parse('{"action": "click_element", "args": {"id": "the blue one"}}')
     with pytest.raises(actions.InvalidReply, match="up"):
         actions.parse('{"action": "scroll", "args": {"direction": "sideways"}}')
+
+
+def test_simple_requests_finish_without_another_round_trip(tmp_path, mac):
+    from freefall.agent import _one_step
+
+    assert _one_step("Search YouTube for Lumera", "web_search")
+    assert _one_step("Create a new note called Econ revision", "run_applescript")
+    assert not _one_step("Open Chrome and go to bbc.co.uk", "open_app")
+    assert not _one_step("Open Gmail, then click compose", "open_url")
+    ff = make(tmp_path, [{"thought": "search", "action": "web_search", "args": {"query": "Lumera", "site": "youtube"}}])
+    assert ff.run("Search YouTube for Lumera") == "ok"     # no second call to the model was needed
+    assert len(ff.brain.seen) == 1
+
+
+def test_wake_word_matching():
+    from freefall.voice import Wake
+
+    w = Wake("Ava", lambda rest: None, lambda: False)
+    assert w.pattern.match("Hey Ava, open Safari.").group(2).startswith("open Safari")
+    assert w.pattern.match("Eva?")
+    assert not w.pattern.match("Ever since then")
+    assert not w.pattern.match("Have a look at this")

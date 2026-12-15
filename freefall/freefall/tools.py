@@ -111,6 +111,7 @@ def type_text(text: str) -> str:
 # ------------------------------------------------------------------ mouse (phase 2): the cursor glides so you can follow it
 
 on_click = None   # set by the app to flash a ring where a click lands (the on-screen panel)
+on_move = None    # set by the app so a glowing halo follows the cursor while she moves it
 
 
 def _mouse(kind, x: float, y: float) -> None:
@@ -131,14 +132,19 @@ def glide_to(x: float, y: float, seconds: float = 0.45) -> None:
         KILL.check()
         t = i / frames
         e = t * t * (3 - 2 * t)                       # smoothstep: slow, fast, slow
-        _mouse(Quartz.kCGEventMouseMoved, x0 + (x - x0) * e, y0 + (y - y0) * e)
+        px, py = x0 + (x - x0) * e, y0 + (y - y0) * e
+        Quartz.CGWarpMouseCursorPosition((px, py))    # moves the pointer you see
+        _mouse(Quartz.kCGEventMouseMoved, px, py)     # and tells apps it moved (hover effects)
+        if on_move and i % 3 == 0:
+            on_move(int(px), int(py))
         time.sleep(seconds / frames)
+    Quartz.CGAssociateMouseAndMouseCursorPosition(True)   # your own mouse keeps control afterwards
 
 
 def click_at(x: float, y: float) -> str:
     import Quartz
 
-    glide_to(x, y)
+    glide_to(x, y, seconds=0.6)
     if on_click:
         on_click(int(x), int(y))
     KILL.check()

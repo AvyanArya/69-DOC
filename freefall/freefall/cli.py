@@ -45,8 +45,9 @@ def main(argv: list[str] | None = None) -> None:
         from . import tools
         from .overlay import Overlay
 
-        panel = Overlay(cfg.orb_style)
+        panel = Overlay(cfg.orb_style, on_click=lambda: open_and_listen(""))   # clicking the small orb
         tools.on_click = lambda x, y: panel.send(ring=[x, y])
+        tools.on_move = lambda x, y: panel.send(cursor=[x, y])
 
     def show(**msg) -> None:
         if panel:
@@ -79,10 +80,13 @@ def main(argv: list[str] | None = None) -> None:
         if not ears:
             return ""
         show(status="Listening")
+        hands_free.set()        # the name listener stays quiet meanwhile
         try:
             return ears.listen_once()
         except Exception:
             return ""
+        finally:
+            hands_free.clear()
 
     def confirm(question: str) -> bool:
         """Ask out loud and on screen; answer by voice ("yes", "go ahead") or by typing y/n."""
@@ -93,6 +97,36 @@ def main(argv: list[str] | None = None) -> None:
         if kind == "spoken":
             print(f"  🎙  {answer}")
         return bool(YES.match(answer))
+
+    hands_free = threading.Event()       # set while she's listening for an answer without the key
+
+    def open_and_listen(command: str) -> None:
+        """You clicked her orb or said her name: stop whatever she's doing, then take the command or listen for one."""
+        if mouth:
+            mouth.stop()
+        if busy.is_set():
+            KILL.press()
+        if command:
+            print(f"\n🎙  {command}")
+            inbox.put(("spoken", command))
+            return
+        if not ears or hands_free.is_set():
+            return
+
+        def listen() -> None:
+            hands_free.set()
+            try:
+                show(status="Listening")
+                heard = ears.listen_once(wait_for_speech=8.0)
+                if heard:
+                    print(f"\n🎙  {heard}")
+                    inbox.put(("spoken", heard))
+                else:
+                    show(status="Ready")
+            finally:
+                hands_free.clear()
+
+        threading.Thread(target=listen, daemon=True).start()
 
     ff = Freefall(cfg, dry_run=a.dry_run, confirm=confirm, event=show)
     note = KILL.listen(cfg.kill_hotkey)
@@ -114,6 +148,14 @@ def main(argv: list[str] | None = None) -> None:
         try:
             ears.warm_up()
             ears.start()
+            if cfg.wake_word:
+                from .voice import Wake
+
+                wake = Wake(cfg.name, open_and_listen,
+                            paused=lambda: busy.is_set() or hands_free.is_set() or (mouth is not None and mouth.speaking())
+                            or ears._held)
+                wake.warm_up()
+                wake.start()
         except Exception as exc:
             ears = None
             print(f"\n  Voice input is off ({type(exc).__name__}: {exc}).", end="")
@@ -124,8 +166,10 @@ def main(argv: list[str] | None = None) -> None:
     if memory:
         print("  ⚠️  " + memory + "\n")
     if ears:
-        print("Hold right ⌥ and speak, or type a task.\n")
-        say("Ready when you are.")
+        print(f"Say \"{cfg.name}\", click her orb, hold right ⌥ and speak, or type a task." if cfg.wake_word
+              else "Hold right ⌥ and speak, or type a task.")
+        print()
+        say(f"Hi, I'm {cfg.name}. Ready when you are.")
 
     if a.task:
         print("→ " + ff.run(" ".join(a.task)))

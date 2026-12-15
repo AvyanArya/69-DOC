@@ -86,6 +86,10 @@ class Mouth:
         if wait:
             t.join()
 
+    def speaking(self) -> bool:
+        """Is she talking right now?"""
+        return any(t.is_alive() for t in self._threads)
+
     def stop(self) -> None:
         self._stop.set()
         if self._proc and self._proc.poll() is None:
@@ -335,3 +339,75 @@ class Ears:
                                       condition_on_previous_text=False)["text"].strip()
         if text and not text.strip(" .!?").lower() in ("", "you", "thank you", "thanks for watching"):
             self.on_text(text)
+
+
+class Wake:
+    """Listens for her name ("Ava") so you can talk without touching anything.
+
+    It only does real work when there's a short burst of speech: a few words, then a pause. That burst is checked
+    with Whisper's tiny model (fast, ~75 MB) nudged to expect the name. A quiet room costs almost nothing.
+    "Ava" alone opens her and listens; "Ava, open Safari" does it straight away.
+    It's paused while she's busy or speaking, so she doesn't wake herself up."""
+
+    MODEL = "mlx-community/whisper-tiny.en-mlx"
+
+    def __init__(self, name: str, on_wake: Callable[[str], None], paused: Callable[[], bool]) -> None:
+        import re
+
+        self.on_wake, self.paused = on_wake, paused
+        n = re.escape(name.lower())
+        # how Whisper tends to write "Ava" when it's said quickly
+        self.pattern = re.compile(rf"^\W*(?:hey|hi|ok|okay|oh)?\W*({n}|eva|aiva|avah|ava's)\b\W*(.*)$", re.I)
+        self.name = name
+
+    def warm_up(self) -> None:
+        import numpy as np
+        import mlx_whisper
+
+        mlx_whisper.transcribe(np.zeros(RATE // 2, dtype=np.float32), path_or_hf_repo=self.MODEL, language="en")
+
+    def start(self) -> None:
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self) -> None:
+        import numpy as np
+        import sounddevice as sd
+
+        block = int(RATE * 0.05)
+        noise, burst, quiet, voiced = 0.003, [], 0.0, 0.0
+        pre: list = []
+        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=block) as stream:
+            while True:
+                data, _ = stream.read(block)
+                if self.paused():
+                    burst, pre, quiet, voiced = [], [], 0.0, 0.0
+                    continue
+                level = float(np.sqrt(np.mean(data ** 2)))
+                loud = level > max(0.008, noise * 3)
+                if not burst and not loud:
+                    noise = noise * 0.97 + level * 0.03          # learn the room's background level
+                    pre = (pre + [data.copy()])[-6:]              # keep the last 0.3 s, so the start isn't cut
+                    continue
+                burst.append(data.copy())
+                if loud:
+                    quiet, voiced = 0.0, voiced + 0.05
+                else:
+                    quiet += 0.05
+                length = len(burst) * 0.05
+                if quiet >= 0.5 or length >= 3.0:
+                    still_talking = quiet < 0.5
+                    if 0.25 <= voiced and length <= 3.2:
+                        self._check(np.concatenate(pre + burst)[:, 0], still_talking)
+                    burst, pre, quiet, voiced = [], [], 0.0, 0.0
+
+    def _check(self, audio, still_talking: bool) -> None:
+        import mlx_whisper
+
+        text = mlx_whisper.transcribe(audio, path_or_hf_repo=self.MODEL, language="en", initial_prompt=f"{self.name}.",
+                                      condition_on_previous_text=False)["text"].strip()
+        m = self.pattern.match(text)
+        if not m:
+            return
+        rest = m.group(2).strip(" .,!?")
+        # "Ava, open Safari" said in one breath: do it. If you're still mid-sentence, listen for the rest.
+        self.on_wake("" if still_talking or len(rest.split()) < 2 else rest)
