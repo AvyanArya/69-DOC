@@ -1,4 +1,5 @@
-"""The kill switch: Escape (by default) stops everything Freefall is doing, at once.
+"""The kill switch: Escape pressed twice, quickly (by default), stops everything Freefall is doing, at once.
+(Twice, so an ordinary Escape in another app, closing a menu or leaving full screen, doesn't stop her.)
 
 A global hotkey listener (pynput) runs in the background. Pressing it sets a flag; every action, and every few
 typed characters, checks that flag and stops. Throwing the mouse into a screen corner (pyautogui's fail-safe)
@@ -7,6 +8,7 @@ also stops, and Ctrl+C in the terminal stops the current task.
 from __future__ import annotations
 
 import threading
+import time
 
 
 class Stopped(Exception):
@@ -41,17 +43,38 @@ class KillSwitch:
         if self._flag.is_set():
             raise Stopped("Stopped by the kill switch.")
 
-    def listen(self, hotkey: str) -> str:
-        """Start the global hotkey listener. Returns a note if it can't (e.g. no Input Monitoring permission)."""
+    def listen(self, hotkey: str, within: float = 0.6) -> str:
+        """Start the global hotkey listener: Escape twice within `within` seconds, or any other key combination
+        once. Returns a note if it can't (e.g. no Input Monitoring permission)."""
         try:
             from pynput import keyboard
 
-            self._listener = keyboard.GlobalHotKeys({hotkey: self.press})
+            if hotkey.strip("<>").lower() in ("esc", "escape"):
+                self._listener = keyboard.Listener(on_press=self._double(keyboard.Key.esc, within))
+            else:
+                self._listener = keyboard.GlobalHotKeys({hotkey: self.press})
             self._listener.daemon = True
             self._listener.start()
             return ""
         except Exception as exc:  # pynput missing, or macOS refused: Ctrl+C and the mouse fail-safe still work
             return f"Kill-switch hotkey unavailable ({type(exc).__name__}). Use Ctrl+C, or move the mouse to a screen corner."
+
+
+    def _double(self, key, within: float):
+        """A key handler that presses the kill switch when `key` comes twice within `within` seconds."""
+        last = [0.0]
+
+        def on_press(k) -> None:
+            if k != key:
+                last[0] = 0.0                     # anything in between: start counting again
+                return
+            now = time.monotonic()
+            if now - last[0] <= within:
+                last[0] = 0.0
+                self.press()
+            else:
+                last[0] = now
+        return on_press
 
 
 KILL = KillSwitch()

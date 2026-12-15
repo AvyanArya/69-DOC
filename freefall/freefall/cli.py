@@ -168,7 +168,7 @@ def main(argv: list[str] | None = None) -> None:
     ff = Freefall(cfg, dry_run=a.dry_run, confirm=confirm, event=show)
     note = KILL.listen(cfg.kill_hotkey)
     print(f"Freefall · model {cfg.model}{' · DRY RUN (nothing is done)' if a.dry_run else ''}")
-    print(f"Kill switch: Escape (or Ctrl+C, or move the mouse into a screen corner). Log: {cfg.log_file}")
+    print(f"Kill switch: Escape twice, quickly (or Ctrl+C, or move the mouse into a screen corner). Log: {cfg.log_file}")
     for n in (note, voice_note):
         if n:
             print("  " + n)
@@ -201,8 +201,9 @@ def main(argv: list[str] | None = None) -> None:
     if mouth and mouth.note:
         print("  " + mouth.note)
     if panel and panel.glass:
-        print("  Panel: " + {"liquid": "Apple's Liquid Glass", "light": "light frosted glass", "dark": "dark frosted glass"}
-              .get(panel.glass, panel.glass) + ' (choose with "glass": "light", "dark" or "liquid" in ~/.freefall/config.json)')
+        print("  Panel: " + {"liquid": "Apple's Liquid Glass", "clear": "clear glass", "light": "light frosted glass",
+                             "dark": "dark frosted glass"}.get(panel.glass, panel.glass)
+              + ' (choose with "glass": "clear", "liquid", "light" or "dark" in ~/.freefall/config.json)')
     memory = ff.brain.memory_note()
     if memory:
         print("  ⚠️  " + memory + "\n")
@@ -250,7 +251,7 @@ def main(argv: list[str] | None = None) -> None:
             result = "Stopped."
         busy.clear()
         print("→ " + result + "\n")
-        if KILL.pressed:                    # Escape: just stop, quietly, and tuck back into the corner
+        if KILL.pressed:                    # Escape twice: just stop, quietly, and tuck back into the corner
             show(status="Stopped")
             if kind == "spoken":
                 print("freefall> ", end="", flush=True)

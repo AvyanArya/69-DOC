@@ -55,11 +55,13 @@ How to work (like a person at the screen: look, move the pointer, click, check):
 - open_url, web_search and draft_gmail open the browser themselves: never open_app the browser first.
   If the user names a browser ("in Safari"), pass it as args.browser instead.
 - Don't wait after opening a page or searching; the user can see the result.
-- Set "last": true on the action that completes the task, so you don't need an extra "done" step.
+- A request often needs several actions: do them one at a time until ALL of it is done, then finish with done.
+  Set "last": true only when this one action finishes everything the user asked for; otherwise "last": false.
   Examples:
   "go to bbc.co.uk" -> {{"thought": "open the site", "action": "open_url", "args": {{"url": "bbc.co.uk"}}, "last": true}}
-  "open my YouTube history" -> {{"thought": "history page", "action": "open_url", "args": {{"url": "https://www.youtube.com/feed/history"}}, "last": true}}
   "search YouTube for cats" -> {{"thought": "search", "action": "web_search", "args": {{"query": "cats", "site": "youtube"}}, "last": true}}
+  "search YouTube for cats and play the first one" -> first {{"thought": "search", "action": "web_search", "args": {{"query": "cats", "site": "youtube"}}, "last": false}},
+    then {{"thought": "find the video", "action": "see", "args": {{}}, "last": false}}, then click_point on it with "last": true
   "email Sam saying hi" (address unknown) -> {{"thought": "draft it", "action": "draft_gmail", "args": {{"to": "Sam", "subject": "Hi", "body": "Hi Sam,"}}, "last": true}}
 - After each action you're told the result and what's in front of the screen. If something failed, try another way.
 - Emails are only ever drafted, never sent. Never send, post, delete, buy or submit anything unless the user asked.
@@ -243,7 +245,7 @@ class Freefall:
             self.out(f"      {'✓' if ok else '✗'} {result}{'  ' + check if check else ''}   ({time.perf_counter() - started:.1f}s)")
             self.event(step="", ok=ok)
 
-            if ok and (reply["last"] or (step == 1 and _one_step(task, action))):
+            if ok and ((reply["last"] and _trust_last(task, action, step)) or (step == 1 and _one_step(task, action))):
                 return result if not self.dry_run else f"(dry run) {reply['thought']}"
 
             # stuck: failures, or the same action again and again (even with other steps in between)
@@ -257,7 +259,9 @@ class Freefall:
             if done_before[key] == 2 and action != "look":
                 nudge = ("\nYou have now done exactly this twice. Don't repeat it: do the next thing, or finish with done "
                          "if the task is complete.")
-            messages.append({"role": "user", "content": f"Result: {result} {check}{nudge}\n\nOn screen now:\n{screen}\n\nNext action?"})
+            messages.append({"role": "user", "content": f"Result: {result} {check}{nudge}\n\nOn screen now:\n{screen}\n\n"
+                                                        f"The user asked: \"{task}\". If every part of that is done, finish "
+                                                        f"with done; otherwise, next action?"})
         return f"I stopped after {self.cfg.max_steps} steps without finishing."
 
     # ------------------------------------------------------------------ sharing the Mac with you
@@ -266,7 +270,7 @@ class Freefall:
         if self.dry_run:
             return False
         here = tools.pointer()
-        if self.her_pointer and here and abs(here[0] - self.her_pointer[0]) + abs(here[1] - self.her_pointer[1]) > 60:
+        if self.her_pointer and here and abs(here[0] - self.her_pointer[0]) + abs(here[1] - self.her_pointer[1]) > 120:
             return True
         if self.her_app:
             front = tools.front_window_box().get("app", "")
@@ -274,18 +278,22 @@ class Freefall:
         return False
 
     def _wait_for_control(self, longest: float = 600) -> bool:
-        """Pause until you click "Take control" on her panel. Then bring her app back and carry on."""
-        self.out("  ⏸  You're using the Mac, so I've paused. Click \"Take control\" on my panel when I can carry on.")
-        self.event(status="You have control", paused=True)
+        """Pause while you're using the Mac: she carries on as soon as you stop for a few seconds, or straight away
+        when you click "Take control" on her panel. Then she brings her app back and continues."""
         self.resume.clear()
         began = time.time()
-        while not self.resume.wait(0.2):
+        idle = lambda: self.cfg.resume_after and tools.idle_seconds() >= self.cfg.resume_after   # noqa: E731
+        if not idle():                            # you're using it right now: pause until you stop
+            self.out("  ⏸  You're using the Mac, so I've paused. I'll carry on when you stop for a few seconds "
+                     "(or click \"Take control\" on my panel).")
+            self.event(status="You have control", paused=True)
+        while not idle() and not self.resume.wait(0.2):
             KILL.check()
             if time.time() - began > longest:
                 self.event(paused=False)
                 return False
         self.event(status="Working", paused=False)
-        if self.her_app:
+        if self.her_app and tools.front_window_box().get("app", "") != self.her_app:
             tools.open_app(self.her_app)          # her window back in front
             time.sleep(0.5)
         self.her_pointer = tools.pointer()
@@ -394,13 +402,26 @@ def _ordinal(n: int) -> str:
     return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
+NAVIGATE = {"open_url", "open_app", "web_search", "look", "see", "scroll"}   # these get her somewhere; rarely the end
+_MORE = r"\b(and|then|after|also|plus|before|click|play|type|fill|scroll|reply|tell me|read)\b|[,;]"
+
+
+def _trust_last(task: str, action: str, step: int) -> bool:
+    """Small models often say "this finishes it" on the first action of a longer request. Believe it only when it
+    can be true: a simple request, or a later step of a longer one. Opening or searching only finishes a request
+    that is just "open X" / "search for X"; otherwise she checks the screen and carries on."""
+    if action in NAVIGATE:
+        return _one_step(task, action)
+    return step > 1 or not re.search(_MORE, task.lower())
+
+
 def _one_step(task: str, action: str) -> bool:
     """A simple request ("search YouTube for X", "make a note called Y") is done once its one action works, so
     don't spend another round trip asking the model. Anything with "and", "then" etc. goes back to the model.
     Opening an app or site only counts as finishing for a short "open X" / "go to X": "open my history on YouTube"
     needs a page inside the site, so the model checks the screen and carries on."""
     t = task.lower()
-    if action not in ONE_STEP or re.search(r"\b(and|then|after|also|plus|before|click|type|fill|scroll|reply|tell me|read)\b|[,;]", t):
+    if action not in ONE_STEP or re.search(_MORE, t):
         return False
     if action in ("open_url", "open_app"):
         rest = re.sub(r"\b(please|can you|could you|open|go to|launch|start|show me|take me to|bring up|the|up)\b", " ", t)

@@ -105,17 +105,25 @@ def _run_panel() -> None:
     # the panel, top right: the orb, her status, then the steps
     full_rect = NSMakeRect(screen.size.width - W - 16, screen.size.height - H - 44, W, H)
     panel = floating(full_rect)
-    wanted = sys.argv[2] if len(sys.argv) > 2 else "auto"       # "auto"/"light", "dark", or "liquid"
-    light = wanted != "dark"     # light: Apple-style frosted white glass, dark text. dark: smoky glass, white text
-    try:
-        panel.setAppearance_(NSAppearance.appearanceNamed_("NSAppearanceNameAqua" if light else "NSAppearanceNameDarkAqua"))
-    except Exception:
-        pass
+    wanted = sys.argv[2] if len(sys.argv) > 2 else "auto"   # "auto", "clear", "liquid", "light" or "dark"
+    if wanted not in ("auto", "clear", "liquid", "light", "dark"):
+        wanted = "auto"
+    # clear glass (the default) shows what's behind it, blurred, with no milky fill; its text and orb follow what's
+    # behind: dark ink on light backgrounds, white and glowing on dark ones. "light"/"dark" are the older frosted looks.
+    adaptive = wanted in ("auto", "clear", "liquid")
+    theme = {"light": wanted != "dark", "seen": 0.0}
 
-    # ---- the glass behind her. On macOS 26 and later it's Apple's own Liquid Glass, which bends and catches the
-    # light from whatever is behind it. On older macOS: frosted glass (light, like Apple's, unless you choose
-    # "dark"): whatever is behind shows through softly blurred, with light across it, a bright rim where the edge
-    # catches the light, and a soft shadow underneath.
+    def appearance() -> None:
+        try:
+            panel.setAppearance_(NSAppearance.appearanceNamed_("NSAppearanceNameAqua" if theme['light'] else "NSAppearanceNameDarkAqua"))
+        except Exception:
+            pass
+    appearance()
+
+    # ---- the glass behind her. Apple's own glass blurs whatever is behind it, but its frosted materials also lay
+    # a milky grey or white fill over the blur, which makes it look like a plain grey card. So for clear glass the
+    # blur is kept and that fill is taken out; our own sheen then adds a thin frost, light falling across it, and a
+    # bright rim where the edge catches the light. On macOS 26 and later "auto" uses Liquid Glass, in its clear style.
     radius_now = [16.0]
     liquid = False
     blur = None
@@ -125,29 +133,114 @@ def _run_panel() -> None:
 
             blur = NSGlassEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
             blur.setCornerRadius_(16)
-            if not light:
+            if wanted == "auto":
                 try:
-                    blur.setTintColor_(NSColor.colorWithCalibratedRed_green_blue_alpha_(0.10, 0.08, 0.18, 0.30))
+                    blur.setStyle_(1)       # clear: far more see-through than the regular style
                 except Exception:
                     pass
             liquid = True
         except Exception:
             blur = None
+    clear = not liquid and wanted in ("auto", "clear")
     if blur is None:
         blur = NSVisualEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
-        blur.setMaterial_(6 if light else 13)   # popover glass (light) or HUD glass (dark): a strong blur of what's behind
+        blur.setMaterial_(13 if wanted == "dark" else 6)   # HUD glass (dark) or popover glass: a strong blur of what's behind
         blur.setBlendingMode_(0)     # blur the windows behind, not just this window
         blur.setState_(1)            # always active
         blur.setWantsLayer_(True)
         blur.layer().setCornerRadius_(16)
         blur.layer().setMasksToBounds_(True)
         panel.setHasShadow_(True)
-    print("glass " + ("liquid" if liquid else "light" if light else "dark"), flush=True)
-    # how the light sits on the glass: light frosted glass is brighter and crisper at the edge
-    G = (dict(tint=0.16, diag=(0.42, 0.12, 0.0, 0.14), reflect=0.28, shade=0.05, grain=(0.012, 0.04),
-              glow=(0.30, 0.14, 0.05), rim=(0.95, 0.55, 0.35, 0.85), hairline=0.10) if light else
-         dict(tint=0.06, diag=(0.20, 0.05, 0.0, 0.05), reflect=0.16, shade=0.16, grain=(0.02, 0.07),
-              glow=(0.07, 0.04, 0.02), rim=(0.85, 0.25, 0.10, 0.45), hairline=0.0))
+    print("glass " + ("liquid" if liquid else "clear" if clear else wanted), flush=True)
+
+    KEEP_FILTERS = ("blur", "saturat")       # the backdrop's blur and colour boost; not its whitening or greying
+
+    def strip_fill() -> None:
+        """Take macOS's milky fill out of the frosted glass, leaving just the blur of what's behind (clear glass).
+        The glass can rebuild its layers (e.g. when it resizes), so this runs again now and then; it's cheap."""
+        if not clear:
+            return
+
+        def walk(layer) -> None:
+            for sub in list(layer.sublayers() or []):
+                try:
+                    if isinstance(sub.delegate(), NSView):
+                        continue                    # a view's own layer: the sheen, drawn by us
+                except Exception:
+                    pass
+                name = str(sub.className())
+                if "Backdrop" in name:              # the blur itself: keep it, minus any whitening filters
+                    try:
+                        filters = list(sub.filters() or [])
+                        kinds = [str(f.valueForKey_("type") or f.valueForKey_("name") or "") for f in filters]
+                        if kinds and all(kinds):
+                            kept = [f for f, k in zip(filters, kinds) if any(w in k.lower() for w in KEEP_FILTERS)]
+                            if len(kept) < len(filters) and any("blur" in k.lower() for k in kinds):
+                                sub.setFilters_(kept)
+                    except Exception:
+                        pass
+                    walk(sub)
+                elif sub.sublayers():
+                    walk(sub)
+                else:
+                    sub.setOpacity_(0.0)            # a tint or fill layer: gone
+        try:
+            walk(blur.layer())
+        except Exception:
+            pass
+
+    # how the light sits on the glass. Clear glass: just a whisper of frost, so what's behind shows through
+    LOOKS = {
+        ("clear", True): dict(tint=0.10, diag=(0.30, 0.06, 0.0, 0.08), reflect=0.20, shade=0.04, grain=(0.008, 0.03),
+                              glow=(0.25, 0.10, 0.04), rim=(0.95, 0.50, 0.30, 0.80), hairline=0.06),
+        ("clear", False): dict(tint=0.05, diag=(0.20, 0.04, 0.0, 0.05), reflect=0.14, shade=0.10, grain=(0.012, 0.05),
+                               glow=(0.12, 0.06, 0.02), rim=(0.85, 0.30, 0.12, 0.50), hairline=0.0),
+        ("frosted", True): dict(tint=0.16, diag=(0.42, 0.12, 0.0, 0.14), reflect=0.28, shade=0.05, grain=(0.012, 0.04),
+                                glow=(0.30, 0.14, 0.05), rim=(0.95, 0.55, 0.35, 0.85), hairline=0.10),
+        ("frosted", False): dict(tint=0.06, diag=(0.20, 0.05, 0.0, 0.05), reflect=0.16, shade=0.16, grain=(0.02, 0.07),
+                                 glow=(0.07, 0.04, 0.02), rim=(0.85, 0.25, 0.10, 0.45), hairline=0.0),
+    }
+    G: dict = {}
+
+    def choose_look() -> None:
+        G.clear()
+        G.update(LOOKS[("clear" if clear else "frosted", theme['light'])])
+    choose_look()
+
+    def behind_is_light():
+        """Is what's behind the panel light or dark? Looks at a few spots of the screen under it (needs the Screen
+        Recording permission, which she has for seeing the screen). None if it can't tell."""
+        try:
+            import Quartz
+            from AppKit import NSBitmapImageRep
+
+            box, origin = blur.frame(), panel.frame().origin
+            top = NSScreen.screens()[0].frame().size.height
+            rect = Quartz.CGRectMake(origin.x + box.origin.x, top - (origin.y + box.origin.y + box.size.height),
+                                     box.size.width, box.size.height)
+            image = Quartz.CGWindowListCreateImage(rect, Quartz.kCGWindowListOptionOnScreenBelowWindow,
+                                                   panel.windowNumber(), Quartz.kCGWindowImageNominalResolution)
+            if image is None:
+                return None
+            rep = NSBitmapImageRep.alloc().initWithCGImage_(image)
+            w, h = rep.pixelsWide(), rep.pixelsHigh()
+            if w < 2 or h < 2:
+                return None
+            rgb = NSColorSpace.genericRGBColorSpace()
+            total, n = 0.0, 0
+            for i in range(6):
+                for j in range(6):
+                    c = rep.colorAtX_y_(int((i + 0.5) * w / 6), int((j + 0.5) * h / 6))
+                    c = c.colorUsingColorSpace_(rgb) if c is not None else None
+                    if c is not None:
+                        total += 0.299 * c.redComponent() + 0.587 * c.greenComponent() + 0.114 * c.blueComponent()
+                        n += 1
+            if not n:
+                return None
+            brightness = total / n
+            return brightness > 0.45 if not theme['light'] else brightness > 0.38   # a little stickiness
+        except Exception:
+            return None
 
     def _deep(c):
         """A ring colour made richer and darker, so it reads on white glass: more saturated, lower brightness."""
@@ -302,7 +395,7 @@ def _run_panel() -> None:
         R = size * (0.40 - 0.04 * grown)           # the small orb fills its circle
         ctx = NSGraphicsContext.currentContext()
         ctx.saveGraphicsState()
-        if not light:
+        if not theme['light']:
             ctx.setCompositingOperation_(NSCompositingOperationPlusLighter)   # light adds up where rings cross
         runs = orb.runs(n=20, steps=40)
         # pieces with (nearly) the same colour and brightness share one path: far fewer draw calls
@@ -316,12 +409,12 @@ def _run_panel() -> None:
             for x, y in pts[1:]:
                 path.lineToPoint_(NSMakePoint(cx + x * R, cy + y * R))
         # a soft glow in the rings' own colours, then the bright core (the small orb skips the glow)
-        passes = ((size / 26, (0.14 if light else 0.18) * grown, 0.25),) if grown > 0.05 else ()
-        passes += ((max(1.3, size / 85) if light else max(0.8, size / 140), (1.35 if light else 1.0) - 0.05 * grown, 0.0),)
+        passes = ((size / 26, (0.14 if theme['light'] else 0.18) * grown, 0.25),) if grown > 0.05 else ()
+        passes += ((max(1.3, size / 85) if theme['light'] else max(0.8, size / 140), (1.35 if theme['light'] else 1.0) - 0.05 * grown, 0.0),)
         for width, gain, violet in passes:
             for (r, g, b, alpha), path in groups.items():
                 c = _mix((r, g, b), GLOW, violet)
-                if light:                                   # deeper, richer colours that read on white glass
+                if theme['light']:                                   # deeper, richer colours that read on white glass
                     c = _deep(c)
                 color(c, min(1.0, alpha * gain)).set()
                 path.setLineWidth_(width)
@@ -368,7 +461,7 @@ def _run_panel() -> None:
         t = NSTextField.labelWithString_("")
         t.setFrame_(NSMakeRect(14, y, W - 28, h))
         t.setFont_(NSFont.boldSystemFontOfSize_(size) if bold else NSFont.systemFontOfSize_(size))
-        t.setTextColor_(ink(alpha) if light else NSColor.whiteColor().colorWithAlphaComponent_(alpha))
+        t.setTextColor_(ink(alpha) if theme['light'] else NSColor.whiteColor().colorWithAlphaComponent_(alpha))
         t.setMaximumNumberOfLines_(0)
         if centre:
             t.setAlignment_(1)
@@ -489,6 +582,10 @@ def _run_panel() -> None:
         now = _time.time()
         hover()
         mode["frame"] += 1
+        if mode["frame"] % 24 == 0:
+            strip_fill()                                # keep the glass clear (it can rebuild its layers)
+        if adaptive and mode["frame"] % 36 == 18:
+            follow_background()                         # dark text on light backgrounds, white on dark ones
         idle = orb.target == "idle"
         if idle and not mode["mini"] and not mode["paused"] and now - mode["idle_since"] > 4:
             set_mini(True)                              # shrink to the corner a few seconds after finishing
@@ -553,9 +650,9 @@ def _run_panel() -> None:
 
         def drawRect_(self, rect):
             disc = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(1, 1, XS - 2, XS - 2))
-            (white(0.85) if light else black(0.35)).set()
+            (white(0.85) if theme['light'] else black(0.35)).set()
             disc.fill()
-            (black(0.12) if light else white(0.30)).set()
+            (black(0.12) if theme['light'] else white(0.30)).set()
             disc.setLineWidth_(1.0)
             disc.stroke()
             cross = NSBezierPath.bezierPath()
@@ -563,7 +660,7 @@ def _run_panel() -> None:
             cross.moveToPoint_(NSMakePoint(7.5, XS - 7.5)); cross.lineToPoint_(NSMakePoint(XS - 7.5, 7.5))
             cross.setLineWidth_(1.6)
             cross.setLineCapStyle_(1)
-            (ink(0.75) if light else white(0.9)).set()
+            (ink(0.75) if theme['light'] else white(0.9)).set()
             cross.stroke()
 
         def mouseDown_(self, event):
@@ -581,11 +678,11 @@ def _run_panel() -> None:
         def drawRect_(self, rect):
             b = self.bounds()
             pill = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(NSMakeRect(0.5, 0.5, b.size.width - 1, b.size.height - 1), 14, 14)
-            (ink(0.88) if light else white(0.92)).set()
+            (ink(0.88) if theme['light'] else white(0.92)).set()
             pill.fill()
             text = NSString.stringWithString_("Take control")
             attrs = {NSFontAttributeName: NSFont.systemFontOfSize_weight_(13, 0.3),
-                     NSForegroundColorAttributeName: white(1.0) if light else ink(1.0)}
+                     NSForegroundColorAttributeName: white(1.0) if theme['light'] else ink(1.0)}
             size = text.sizeWithAttributes_(attrs)
             text.drawAtPoint_withAttributes_(NSMakePoint((b.size.width - size.width) / 2, (b.size.height - size.height) / 2), attrs)
 
@@ -687,6 +784,21 @@ def _run_panel() -> None:
             halo_seen[0] = _time.time()
             AppHelper.callLater(1.0, hide_halo)
 
+    def follow_background() -> None:
+        """Match the text, orb and buttons to what's behind the glass."""
+        is_light = behind_is_light()
+        if is_light is None or is_light == theme['light']:
+            return
+        theme['light'] = is_light
+        appearance()
+        choose_look()
+        Sheen.texture = None
+        for t, alpha in ((title, 1.0), (body, 0.88)):
+            t.setTextColor_(ink(alpha) if is_light else NSColor.whiteColor().colorWithAlphaComponent_(alpha))
+        for v in (sheen, orb_view, closer.contentView(), taker.contentView()):
+            if v is not None:
+                v.setNeedsDisplay_(True)
+
     def reader() -> None:
         for line in sys.stdin:
             try:
@@ -704,6 +816,10 @@ def _run_panel() -> None:
     NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 24, ticker, "tick:", None, True)
     threading.Thread(target=reader, daemon=True).start()
     panel.orderFrontRegardless()
+    strip_fill()
+    AppHelper.callLater(0.3, strip_fill)                # once the glass has built its layers on screen
+    if adaptive:
+        AppHelper.callLater(0.5, follow_background)
     AppHelper.runEventLoop(main=lambda argv: app.run(), installInterrupt=True)
 
 

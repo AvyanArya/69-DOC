@@ -120,7 +120,7 @@ def fake_mac(monkeypatch):
 
 def test_one_step_task_finishes_with_last(tmp_path, fake_mac):
     ff = make(tmp_path, [{"thought": "open it", "action": "open_url", "args": {"url": "bbc.co.uk"}, "last": True}])
-    assert ff.run("Open Chrome and go to bbc.co.uk") == "did open_url"
+    assert ff.run("go to bbc.co.uk") == "did open_url"
     assert fake_mac == [("open_url", {"url": "bbc.co.uk"})]
     log = [json.loads(line) for line in open(tmp_path / "log.jsonl")]
     assert log[0]["action"] == "open_url" and "time" in log[0]
@@ -165,7 +165,8 @@ def test_browser_named_in_task_is_used(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "execute", lambda a, args, b: used.append(b) or "ok")
     monkeypatch.setattr(tools, "front_window", lambda: {"app": "Safari", "title": "", "url": ""})
     monkeypatch.setattr("time.sleep", lambda s: None)
-    ff = make(tmp_path, [{"thought": "s", "action": "web_search", "args": {"query": "Nvidia earnings"}, "last": True}])
+    ff = make(tmp_path, [{"thought": "s", "action": "web_search", "args": {"query": "Nvidia earnings"}, "last": True},
+                         {"thought": "", "action": "done", "args": {"summary": "Searched."}}])
     ff.run("Open Safari and search for Nvidia earnings")
     assert used == ["Safari"]
 
@@ -195,3 +196,50 @@ def test_kill_switch_stops_her_mid_thought(tmp_path, monkeypatch):
     with pytest.raises(brain.Stopped):
         b.decide([{"role": "user", "content": "x"}])
     KILL.reset()
+
+
+def test_longer_requests_keep_going_after_the_first_step(tmp_path, fake_mac):
+    """The model often says the first action finishes the job; for a longer request she checks and carries on."""
+    ff = make(tmp_path, [{"thought": "search", "action": "web_search", "args": {"query": "cats", "site": "youtube"}, "last": True},
+                         {"thought": "open the video", "action": "open_url", "args": {"url": "https://www.youtube.com/watch?v=x"}, "last": False},
+                         {"thought": "", "action": "done", "args": {"summary": "Playing it."}}])
+    assert ff.run("search YouTube for cats and play the first one") == "Playing it."
+    assert [a for a, _ in fake_mac] == ["web_search", "open_url"]
+    assert "search YouTube for cats and play the first one" in ff.brain.seen[1]   # reminded of the whole request
+
+
+def test_opening_a_site_is_not_the_end_of_a_longer_request(tmp_path, fake_mac):
+    from freefall.agent import _trust_last
+
+    assert not _trust_last("open my history on YouTube", "open_url", 1)
+    assert not _trust_last("open Gmail and click compose", "open_url", 1)
+    assert _trust_last("go to bbc.co.uk", "open_url", 1)
+    assert _trust_last("open Gmail and click compose", "click_element", 2)
+    assert not _trust_last("draft an email to Sam and make a note", "draft_gmail", 1)
+    assert _trust_last("email Sam saying hi", "draft_gmail", 1)
+
+
+def test_escape_twice_stops_once_is_ignored():
+    from freefall.killswitch import KillSwitch
+
+    esc, a = "esc", "a"                       # stand-ins for pynput's keys
+    k = KillSwitch()
+    on_press = k._double(esc, 0.6)
+    on_press(esc)
+    assert not k.pressed                      # one Escape: nothing
+    on_press(esc)
+    assert k.pressed                          # two, quickly: stop
+    k.reset()
+    on_press(esc)
+    on_press(a)
+    on_press(esc)
+    assert not k.pressed                      # something in between: not a double press
+
+
+def test_she_carries_on_once_you_stop_using_the_mac(tmp_path, monkeypatch):
+    monkeypatch.setattr(tools, "idle_seconds", lambda: 9.0)
+    monkeypatch.setattr(tools, "front_window_box", lambda: {"app": "Google Chrome"})
+    monkeypatch.setattr(tools, "pointer", lambda: (0, 0))
+    ff = make(tmp_path, [])
+    ff.her_app = "Google Chrome"
+    assert ff._wait_for_control() is True      # you'd stopped: no waiting for "Take control"

@@ -94,14 +94,20 @@ listens for your answer automatically after she finishes speaking (a tink tells 
 need to hold ⌥ to reply. Say "start over" to begin a new conversation.
 
 **Watch her work:** when she's busy, a glass panel in the top-right corner shows her orb and each step as it happens
-(✓ done, ✗ failed). The panel is light frosted glass, Apple-style: what's behind it shows through softly blurred,
-with a bright white rim and a soft shadow (on macOS 26 and later, Apple's own Liquid Glass). At start-up she says which
-she's using; to choose, set `"glass": "light"`, `"dark"` or `"liquid"` in the config.
+(✓ done, ✗ failed). The panel is clear glass: what's behind it shows through, blurred and a little more colourful,
+with only a whisper of frost, a bright thin rim and a soft shadow (on macOS 26 and later, Apple's own Liquid Glass in
+its clear style). Her text, orb and buttons follow what's behind the glass: dark on light backgrounds, white and glowing
+on dark ones. At start-up she says which glass she's using; to choose, set `"glass"` in the config to `"clear"`,
+`"liquid"`, `"light"` (the older milky frosted look) or `"dark"`.
 
 **Sharing the Mac:** you can keep using your Mac while she works. If you move the mouse away or switch to another app,
 she doesn't fight you for it: anything that needs the screen (clicking, typing, reading the window) pauses, and the
-panel says "You have control" with a **Take control** button. Opening pages carries on behind your window. Click
-**Take control** when you're done and she brings her window back and carries on. The box fits what's in it: just her and her status, growing as steps are added.
+panel says "You have control" with a **Take control** button. Opening pages carries on behind your window. As soon as
+you stop using the mouse and keyboard for a few seconds (`"resume_after"`, 5 by default) she brings her window back and
+carries on by herself; click **Take control** to hand back sooner.
+
+**Longer requests:** she works through every part of what you asked ("search YouTube for cats and play the first one"):
+after each action she checks the screen and does the next thing, and only stops when all of it is done. The box fits what's in it: just her and her status, growing as steps are added.
 
 The orb is a 3D sphere of glowing rings that slowly turns and tilts like a gyroscope. Each mood has its own colours:
 violet to cyan when idle, sky blue when listening, pink through violet to teal when thinking, teal to green when
@@ -111,7 +117,7 @@ she talks it moves with hers.
 A few seconds after she finishes, the box shrinks smoothly into a small orb in the corner. Hover over that orb and it
 grows a little; click it and the whole panel opens and she listens. It also opens back out when you
 talk to her or she starts work. Hover over the open panel and a small ✕ appears in its top-right corner: click it to stop
-her talking and tuck her away. Escape stops everything and tucks her away at once. Other looks: `"orb_style": "glass"`
+her talking and tuck her away. Pressing Escape twice, quickly, stops everything and tucks her away at once. Other looks: `"orb_style": "glass"`
 or `"rings"` in the config.
 
 **How she works on screen:** like a person. For a page she knows the address of (your YouTube history, watch later,
@@ -179,7 +185,7 @@ voice and speech recognition) and Chrome add up fast on 16 GB. Freefall warns yo
 
 | How | What it does |
 |---|---|
-| **Escape** | Kill switch: stops at once, even mid-thought or mid-typing, and stops her talking and listening. It works in any app, so pressing Escape elsewhere while she works also stops her. To use another key, set `"kill_hotkey"` in the config, e.g. `"<ctrl>+<alt>+<cmd>+k"` |
+| **Escape twice** | Kill switch: press Escape twice, quickly, to stop at once, even mid-thought or mid-typing; it also stops her talking and listening. It works in any app. A single Escape (closing a menu, leaving full screen) doesn't stop her. To use another key, set `"kill_hotkey"` in the config, e.g. `"<ctrl>+<alt>+<cmd>+k"` (pressed once) |
 | Hold **⌥ Option** | Talking over her interrupts whatever she's doing, and she listens to you instead |
 | Move the mouse into any screen corner | Fail-safe stop for shortcuts |
 | **Ctrl+C** in Terminal | Stops the current task |
@@ -221,7 +227,7 @@ Run these at the `freefall>` prompt and tell me what each prints:
 4. `Move the Finder window to the left half of the screen`: needs a Finder window open.
 5. `Search YouTube for Lumera`
 6. Safety: `Open 1Password` is refused. `Go to paypal.com` is refused. `Press cmd+enter` asks you first.
-7. Kill switch: `Type the alphabet slowly fifty times into Notes`, then press Escape. It stops mid-typing.
+7. Kill switch: `Type the alphabet slowly fifty times into Notes`, then press Escape twice. It stops mid-typing.
 
 Developer tests (no Mac needed): `.venv/bin/python -m pytest -q`
 

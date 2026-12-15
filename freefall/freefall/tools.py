@@ -160,6 +160,17 @@ def glide_to(x: float, y: float, seconds: float = 0.6) -> None:
     Quartz.CGAssociateMouseAndMouseCursorPosition(True)   # your own mouse keeps control afterwards
 
 
+def idle_seconds() -> float:
+    """How long since you last touched the mouse, trackpad or keyboard."""
+    try:
+        import Quartz
+
+        return float(Quartz.CGEventSourceSecondsSinceLastEventType(Quartz.kCGEventSourceStateCombinedSessionState,
+                                                                   Quartz.kCGAnyInputEventType))
+    except Exception:
+        return 0.0
+
+
 def front_window_box() -> dict:
     """The window in front right now: {"app", "x", "y", "w", "h"} in screen points (top-left origin), or {}.
     Read fresh from the window list each time (the app's own idea of "frontmost" goes stale in a Terminal program)."""

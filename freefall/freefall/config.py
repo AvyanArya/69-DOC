@@ -18,12 +18,13 @@ class Config:
     show_cursor: bool = True       # after each step, glide the pointer to the window she just used, so you can follow
     max_steps: int = 15            # per task
     stuck_limit: int = 3           # this many failed or repeated steps in a row -> stop and ask
+    resume_after: float = 5.0      # if you take over the Mac mid-task, she carries on once you've stopped for this many seconds (0: only "Take control")
     browser: str = "Google Chrome"
     name: str = "Ava"              # what she's called (and the word that wakes her)
     wake_word: bool = True         # listen for her name; the Mac shows the microphone in use while this is on
     my_name: str = ""              # optional: lets "email myself" and "sign it from me" work
     my_email: str = ""
-    kill_hotkey: str = "<esc>"     # Escape stops her (anywhere on the Mac, while she's doing something)
+    kill_hotkey: str = "<esc>"     # Escape pressed twice, quickly, stops her (anywhere on the Mac); another key: that key combination
     talk_key: str = "alt"          # hold to talk: either Option key, on its own
     tts: str = "system"            # her voice: "system" (best macOS Premium voice: natural and very light),
                                    # "kokoro" (free, local, natural, but heavy), "elevenlabs" (opt-in), "say"
@@ -33,7 +34,7 @@ class Config:
     say_voice: str = "Samantha"    # the Mac's built-in voice, used as a fallback
     elevenlabs_voice: str = "Xb7hH8MSUJpSbSDYk0k2"   # "Alice", a British ElevenLabs voice (only if tts is "elevenlabs")
     orb_style: str = "iridescent"   # the orb: "iridescent" (sphere of glowing rings), "glass", or "rings"
-    glass: str = "auto"            # the panel: "auto" (Liquid Glass on macOS 26+, else light frosted glass), "light", "dark" or "liquid"
+    glass: str = "auto"            # the panel: "auto" (clear glass: see-through, blurred, text follows what's behind; Liquid Glass on macOS 26+), "clear", "liquid", "light" (milky frosted) or "dark"
     speech_model: str = "mlx-community/whisper-small.en-mlx"
     log_file: str = str(HOME / "actions.jsonl")
 
