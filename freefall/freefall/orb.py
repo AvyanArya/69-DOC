@@ -28,22 +28,28 @@ def state_for(status: str) -> str:
     return NAMES.get(status.strip().lower(), "idle")
 
 
+# The glass style keeps to blues and violets; colours that turn muddy inside glass are swapped.
+GLASS_HUES = {"speaking": 0.56, "working": 0.50, "listening": 0.50}
+
+
 class Orb:
-    def __init__(self) -> None:
+    def __init__(self, style: str = "glass") -> None:
+        self.style = style
+        self.states = {k: dict(v, hue=GLASS_HUES.get(k, v["hue"])) if style == "glass" else v for k, v in STATES.items()}
         self.target = "idle"
-        self.p = dict(STATES["idle"])
+        self.p = dict(self.states["idle"])
         self.p["incl"] = list(self.p["incl"])
         self.p["speeds"] = list(self.p["speeds"])
         self.t = 0.0
         self.phase = [0.0, 2.1, 4.2]
 
     def set_state(self, name: str) -> None:
-        self.target = name if name in STATES else "idle"
+        self.target = name if name in self.states else "idle"
 
     def update(self, dt: float) -> None:
         """Advance time and ease every setting towards the target state (about a third of a second)."""
         self.t += dt
-        goal, k = STATES[self.target], 1 - math.exp(-dt / 0.3)
+        goal, k = self.states[self.target], 1 - math.exp(-dt / 0.3)
         for key in ("hue", "swing", "sat", "glow", "spin", "size", "wobble", "pulse", "hz"):
             self.p[key] += (goal[key] - self.p[key]) * k
         for i in range(3):
@@ -76,6 +82,34 @@ class Orb:
                 pts.append((x, y, z))
             out.append(pts)
         return out
+
+
+# ---------------------------------------------------------------- the "glass" style: light swirling inside a sphere
+
+# Each cloud of light: (hue shift, size, orbit radius x, orbit radius y, speed x, speed y, phase, brightness)
+CLOUDS = [
+    (0.00, 0.95, 0.35, 0.28, 0.31, 0.23, 0.0, 0.95),
+    (0.04, 0.80, 0.42, 0.33, -0.27, 0.35, 1.7, 0.85),
+    (-0.05, 0.70, 0.30, 0.45, 0.41, -0.29, 3.1, 0.80),
+    (0.08, 0.55, 0.48, 0.25, -0.37, -0.43, 4.4, 1.00),
+    (-0.02, 0.45, 0.25, 0.40, 0.53, 0.47, 5.6, 1.00),
+]
+
+
+def clouds(orb: "Orb") -> list[tuple[float, float, float, float, float]]:
+    """The glowing clouds inside the sphere, for the current moment: (x, y, radius, hue, brightness),
+    in sphere units (the sphere is radius 1, centred at 0,0). Faster and wider when she's thinking,
+    gathered and bright when listening, pulsing with speech."""
+    speed = 0.4 + orb.p["spin"] * 0.55
+    spread = 1.0 + 0.25 * (orb.target == "thinking") - 0.25 * (orb.target == "listening")
+    out = []
+    for dh, size, rx, ry, sx, sy, ph, bright in CLOUDS:
+        t = orb.t * speed
+        x = rx * spread * math.sin(t * sx * 2 + ph)
+        y = ry * spread * math.cos(t * sy * 2 + ph * 1.3)
+        r = size * orb.scale() * (1 + 0.08 * math.sin(t * 1.7 + ph))
+        out.append((x, y, r, orb.hue() + dh, bright))
+    return out
 
 
 def hsv(h: float, s: float, v: float) -> tuple[float, float, float]:

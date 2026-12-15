@@ -21,10 +21,10 @@ import threading
 class Overlay:
     """Starts the panel process and sends it messages. If anything goes wrong it quietly does nothing."""
 
-    def __init__(self) -> None:
+    def __init__(self, style: str = "glass") -> None:
         self.proc = None
         try:
-            self.proc = subprocess.Popen([sys.executable, "-m", "freefall.overlay"], stdin=subprocess.PIPE,
+            self.proc = subprocess.Popen([sys.executable, "-m", "freefall.overlay", style], stdin=subprocess.PIPE,
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True)
         except Exception:
             self.proc = None
@@ -53,13 +53,13 @@ def _run_panel() -> None:
     import time as _time
 
     from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered, NSBezierPath,
-                        NSColor, NSFont, NSGradient, NSMakePoint, NSMakeRect, NSPanel, NSScreen, NSStatusWindowLevel,
+                        NSColor, NSColorSpace, NSFont, NSGradient, NSGraphicsContext, NSMakePoint, NSMakeRect, NSPanel, NSScreen, NSStatusWindowLevel,
                         NSTextField, NSTimer, NSView, NSVisualEffectView, NSWindowCollectionBehaviorCanJoinAllSpaces,
                         NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorStationary,
                         NSWindowStyleMaskBorderless, NSWindowStyleMaskNonactivatingPanel)
     from PyObjCTools import AppHelper
 
-    from .orb import Orb, hsv, state_for
+    from .orb import Orb, clouds, hsv, state_for
 
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)   # no Dock icon
@@ -91,12 +91,15 @@ def _run_panel() -> None:
     blur.layer().setMasksToBounds_(True)
     panel.setContentView_(blur)
 
-    orb = Orb()
+    style = sys.argv[1] if len(sys.argv) > 1 else "glass"
+    orb = Orb(style)
 
     class OrbView(NSView):
         """Draws the orb: rings behind, the shaded sphere, rings in front, with a soft glow."""
 
         def drawRect_(self, rect):
+            if orb.style == "glass":
+                return draw_glass(self)
             size = self.bounds().size.width            # works at any size: full panel or the mini orb
             cx, cy = size / 2, size / 2
             R = size * 0.17
@@ -130,6 +133,36 @@ def _run_panel() -> None:
                                                 color(hsv(h, sat, 0.28), 1)]) \
                 .drawInBezierPath_relativeCenterPosition_(sphere, NSMakePoint(-0.35, 0.4))   # lit from the top left
             draw(True)
+
+    def draw_glass(self):
+        """A glassy sphere with soft clouds of light drifting inside it."""
+        size = self.bounds().size.width
+        cx = cy = size / 2
+        rs = size * 0.32 * (1 + 0.5 * (orb.scale() - 1))
+        h, sat, glow = orb.hue(), orb.p["sat"], orb.p["glow"]
+
+        def oval(x, y, r):
+            return NSMakeRect(x - r, y - r, 2 * r, 2 * r)
+
+        # glow around it
+        NSGradient.alloc().initWithStartingColor_endingColor_(color(hsv(h, sat, 1), 0.55 * glow), color(hsv(h, sat, 1), 0.0)) \
+            .drawInBezierPath_relativeCenterPosition_(NSBezierPath.bezierPathWithOvalInRect_(oval(cx, cy, rs * 1.45)), NSMakePoint(0, 0))
+        sphere = NSBezierPath.bezierPathWithOvalInRect_(oval(cx, cy, rs))
+        NSGraphicsContext.saveGraphicsState()
+        sphere.addClip()
+        color(hsv(h + 0.03, min(1, sat * 1.25), 0.42), 1).set()           # deep base colour
+        sphere.fill()
+        for x, y, r, hue, bright in clouds(orb):                            # drifting light
+            c = hsv(hue, sat * 0.35, 1.0)
+            NSGradient.alloc().initWithStartingColor_endingColor_(color(c, 0.85 * bright), color(c, 0.0)) \
+                .drawInBezierPath_relativeCenterPosition_(NSBezierPath.bezierPathWithOvalInRect_(oval(cx + x * rs, cy + y * rs, r * rs)), NSMakePoint(0, 0))
+        # glass: a highlight at the top left, darker towards the edge
+        NSGradient.alloc().initWithStartingColor_endingColor_(NSColor.colorWithWhite_alpha_(1, 0.5), NSColor.colorWithWhite_alpha_(1, 0)) \
+            .drawInBezierPath_relativeCenterPosition_(NSBezierPath.bezierPathWithOvalInRect_(oval(cx - rs * 0.35, cy + rs * 0.45, rs * 0.45)), NSMakePoint(0, 0))
+        NSGradient.alloc().initWithColors_atLocations_colorSpace_(
+            [color(hsv(h, sat, 0.2), 0.0), color(hsv(h, sat, 0.2), 0.55)], [0.62, 1.0], NSColorSpace.genericRGBColorSpace()) \
+            .drawInBezierPath_relativeCenterPosition_(sphere, NSMakePoint(0, 0))
+        NSGraphicsContext.restoreGraphicsState()
 
     orb_view = OrbView.alloc().initWithFrame_(NSMakeRect((W - ORB) / 2, H - ORB - 6, ORB, ORB))
     blur.addSubview_(orb_view)

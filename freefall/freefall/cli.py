@@ -42,7 +42,7 @@ def main(argv: list[str] | None = None) -> None:
         from . import tools
         from .overlay import Overlay
 
-        panel = Overlay()
+        panel = Overlay(cfg.orb_style)
         tools.on_click = lambda x, y: panel.send(ring=[x, y])
 
     def show(**msg) -> None:
