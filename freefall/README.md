@@ -50,10 +50,11 @@ You already have Ollama and `uv` from Jarvis.
    ```bash
    cd ~/freefall-src/freefall && uv venv --python 3.12 && uv pip install -r requirements.txt
    ```
-3. **Download the model** (6.6 GB, once):
+3. **Download the model** (3.3 GB, once):
    ```bash
-   ollama pull qwen3.5:9b
+   ollama pull qwen3.5:4b
    ```
+   (`qwen3.5:9b`, 6.6 GB, plans more reliably but is heavy on a 16 GB Mac; set `"model": "qwen3.5:9b"` to use it.)
 4. **Permissions for Terminal.** Freefall runs inside Terminal, so Terminal needs these. Open System Settings →
    Privacy & Security, then:
    - **Accessibility** → turn on **Terminal**. Needed for shortcuts, typing and moving windows.
@@ -101,9 +102,14 @@ and springs back open when you talk to her or she starts work. Other looks: `"or
 
 ## Her voice
 
-She speaks with **Kokoro**, a free, open-source voice that runs on your Mac (it downloads ~330 MB once). Pick another
-voice in `~/.freefall/config.json`, e.g. `{"voice": "bf_emma"}`. Voices: `af_heart` (default), `af_bella`,
-`af_nicole` (American); `bf_emma`, `bf_isabella` (British). `"voice_speed": 1.1` speeds her up.
+By default she speaks with the best **macOS Premium voice** you have installed. These are free, natural-sounding
+and use almost no memory or processor, because macOS does the work. To get one: System Settings → Accessibility →
+Spoken Content → System Voice → Manage Voices → English → download **Zoe (Premium)** (or Ava, Serena…), then
+restart Freefall. Pick a specific one with `"system_voice": "Serena (Premium)"`.
+
+Without a Premium voice she uses **Kokoro**, a free open-source voice that runs on your Mac. It sounds natural but
+uses 1–2 GB of memory and processor time while speaking. Choose it anyway with `"tts": "kokoro"`
+(voices: `af_heart`, `af_bella`, `bf_emma`, `bf_isabella`; set `"voice"`).
 
 **ElevenLabs (optional, off by default).** Even more natural, but it runs on ElevenLabs' servers, needs an account and
 API key, and the free plan has a monthly limit: it breaks the fully-local, no-key rule, which is why it's opt-in.
@@ -119,11 +125,13 @@ microphone, hotkeys and panel. Stop them all with `pkill -f freefall`, then star
 
 ## Speed and memory
 
-Each step should take a few seconds on an M4. If she takes minutes, the Mac has run out of memory and is swapping to
-disk: the 9B model needs ~6.6 GB, and Jarvis (its own model, voice and speech recognition), Chrome and Freefall's
-voice add up fast on 16 GB. Freefall warns you at start-up if the model doesn't fit or another model is loaded.
+Freefall is set up to be light: the 4B model (3.3 GB, freed after 5 idle minutes), a macOS voice, and an orb that
+redraws 12 times a second while she's busy and 4 times a second while idle. Each step should take a few seconds on an
+M4. If she takes minutes or the Mac stutters, it has run out of memory and is swapping to disk: Jarvis (its own model,
+voice and speech recognition) and Chrome add up fast on 16 GB. Freefall warns you at start-up if the model doesn't fit or another model is loaded.
 - Quit Jarvis while using Freefall, and close heavy apps.
-- Or use the lighter model: `ollama pull qwen3.5:4b`, then `{"model": "qwen3.5:4b"}` in the config.
+- Stop any second copy of Freefall: `pkill -f freefall`.
+- Turn off the panel with `--no-panel` if you don't need it.
 - A single step that takes over 90 seconds is abandoned with this advice.
 
 ## Stopping it

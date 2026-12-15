@@ -10,11 +10,11 @@ HOME = Path.home() / ".freefall"   # logs and your settings live here, outside t
 
 @dataclass
 class Config:
-    # Qwen 3.5 9B: good at planning and strict JSON, ~6.6 GB in memory, and it can also read screenshots (phase 3).
-    # On a busy machine, "qwen3.5:4b" (~3.3 GB) is faster but makes more mistakes.
-    model: str = "qwen3.5:9b"
+    # Qwen 3.5 4B: ~3.3 GB in memory, quick on an M4, and it can also read screenshots (phase 3).
+    # "qwen3.5:9b" (~6.6 GB) plans more reliably but is heavy on a 16 GB Mac that's also running other things.
+    model: str = "qwen3.5:4b"
     ollama_url: str = "http://127.0.0.1:11434"
-    keep_alive: str = "20m"        # keep the model loaded between steps and tasks
+    keep_alive: str = "5m"         # keep the model loaded between steps; freed after 5 idle minutes
     max_steps: int = 15            # per task
     stuck_limit: int = 3           # this many failed or repeated steps in a row -> stop and ask
     browser: str = "Google Chrome"
@@ -22,7 +22,9 @@ class Config:
     my_email: str = ""
     kill_hotkey: str = "<esc>"     # Escape stops her (anywhere on the Mac, while she's doing something)
     talk_key: str = "alt_r"        # hold to talk (right Option)
-    tts: str = "kokoro"            # her voice engine: "kokoro" (free, local, natural), "elevenlabs" (opt-in), "say"
+    tts: str = "system"            # her voice: "system" (best macOS Premium voice: natural and very light),
+                                   # "kokoro" (free, local, natural, but heavy), "elevenlabs" (opt-in), "say"
+    system_voice: str = ""         # a specific macOS voice, e.g. "Zoe (Premium)"; empty picks the best installed
     voice: str = "af_heart"        # Kokoro voice: af_heart, af_bella, af_nicole (American); bf_emma, bf_isabella (British)
     voice_speed: float = 1.0
     say_voice: str = "Samantha"    # the Mac's built-in voice, used as a fallback

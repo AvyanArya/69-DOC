@@ -150,7 +150,7 @@ def _run_panel() -> None:
         ctx = NSGraphicsContext.currentContext()
         ctx.saveGraphicsState()
         ctx.setCompositingOperation_(NSCompositingOperationPlusLighter)
-        runs = orb.runs(n=16 if small else 26, steps=36 if small else 56)
+        runs = orb.runs(n=12 if small else 20, steps=28 if small else 40)
         # pieces with (nearly) the same colour and brightness share one path: far fewer draw calls
         groups: dict = {}
         for pts, colour, alpha in runs:
@@ -161,7 +161,8 @@ def _run_panel() -> None:
             path.moveToPoint_(NSMakePoint(cx + pts[0][0] * R, cy + pts[0][1] * R))
             for x, y in pts[1:]:
                 path.lineToPoint_(NSMakePoint(cx + x * R, cy + y * R))
-        for width, gain in ((size / 28, 0.13), (max(0.8, size / 140), 0.95)):
+        passes = ((max(0.8, size / 140), 1.0),) if small else ((size / 28, 0.13), (max(0.8, size / 140), 0.95))
+        for width, gain in passes:   # the small orb skips the glow pass
             for (r, g, b, alpha), path in groups.items():
                 color((r, g, b), min(1.0, alpha * gain)).set()
                 path.setLineWidth_(width)
@@ -263,8 +264,8 @@ def _run_panel() -> None:
         idle = orb.target == "idle"
         if idle and not mode["mini"] and now - mode["idle_since"] > 4:
             set_mini(True)                              # shrink to the corner a few seconds after finishing
-        if mode["frame"] % (4 if idle and mode["mini"] else 1):
-            return                                      # idle and small: 6 frames a second is plenty
+        if mode["frame"] % (3 if idle and mode["mini"] else 1):
+            return                                      # idle and small: 4 frames a second is plenty
         orb.update(min(0.15, now - last[0]))
         last[0] = now
         orb_view.setNeedsDisplay_(True)
@@ -325,7 +326,7 @@ def _run_panel() -> None:
             tick()
 
     ticker = Ticker.alloc().init()
-    NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 24, ticker, "tick:", None, True)
+    NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 12, ticker, "tick:", None, True)
     threading.Thread(target=reader, daemon=True).start()
     panel.orderFrontRegardless()
     AppHelper.runEventLoop(main=lambda argv: app.run(), installInterrupt=True)

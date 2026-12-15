@@ -41,7 +41,18 @@ class Mouth:
 
     # ---------------------------------------------------------------- setup
     def warm_up(self) -> None:
-        """Load Kokoro (first run downloads ~330 MB). Falls back to `say` with a note if it can't."""
+        """Pick and load her voice. "system" uses the best macOS Premium/Enhanced voice installed (free, light);
+        if there isn't one, Kokoro; if that fails too, the basic Mac voice."""
+        if self.engine == "system":
+            best = best_system_voice(self.cfg.system_voice)
+            if best:
+                self.cfg.say_voice = best
+                self.engine = "say"
+                return
+            self.note = ("No Premium Mac voice installed, so using Kokoro (heavier). For a natural, light voice: System "
+                         "Settings → Accessibility → Spoken Content → System Voice → Manage Voices → English → download "
+                         "\"Zoe (Premium)\" or \"Serena (Premium)\", then restart Freefall.")
+            self.engine = "kokoro"
         if self.engine == "elevenlabs" and not eleven_key():
             self.note = "ElevenLabs is selected but no API key was found; using Kokoro."
             self.engine = "kokoro"
@@ -172,6 +183,24 @@ class Mouth:
         self._proc = subprocess.Popen(["afplay", f.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         while self._proc and self._proc.poll() is None and not stop.is_set():
             time.sleep(0.05)
+
+
+# Natural-sounding female voices that come with macOS (free downloads), best first.
+PREFERRED_VOICES = ["Zoe (Premium)", "Ava (Premium)", "Serena (Premium)", "Allison (Premium)", "Susan (Premium)",
+                    "Zoe (Enhanced)", "Ava (Enhanced)", "Serena (Enhanced)", "Allison (Enhanced)", "Samantha (Enhanced)",
+                    "Kate (Enhanced)", "Karen (Enhanced)", "Moira (Enhanced)"]
+
+
+def best_system_voice(wanted: str = "") -> str:
+    """The best installed macOS voice ('' if only the basic ones are installed)."""
+    try:
+        listing = subprocess.run(["say", "-v", "?"], capture_output=True, text=True, timeout=10).stdout
+    except Exception:
+        return ""
+    installed = {line.split("  ")[0].strip() for line in listing.splitlines() if line.strip()}
+    if wanted and wanted in installed:
+        return wanted
+    return next((v for v in PREFERRED_VOICES if v in installed), "")
 
 
 def eleven_key() -> str:

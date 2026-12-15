@@ -90,6 +90,20 @@ class Brain:
         except Exception:
             pass
 
+    def pick_model(self) -> str:
+        """If the configured model isn't downloaded, use another Qwen 3.5 that is. Returns a note if it switched."""
+        try:
+            names = {m["name"] for m in json.loads(urllib.request.urlopen(self.cfg.ollama_url + "/api/tags", timeout=4).read()).get("models", [])}
+        except Exception:
+            return ""
+        if self.cfg.model in names:
+            return ""
+        for other in ("qwen3.5:4b", "qwen3.5:9b", "qwen3.5:2b"):
+            if other in names:
+                wanted, self.cfg.model = self.cfg.model, other
+                return f"{wanted} isn't downloaded, so using {other}. For the lighter, faster one: ollama pull qwen3.5:4b"
+        return ""
+
     def memory_note(self) -> str:
         """'' if the model sits fully in the GPU's memory; otherwise why she'll be slow, and what to do."""
         try:

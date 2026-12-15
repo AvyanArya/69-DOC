@@ -101,10 +101,13 @@ def main(argv: list[str] | None = None) -> None:
     for n in (note, voice_note):
         if n:
             print("  " + n)
-    print("Loading the model…", end="", flush=True)
+    switched = ff.brain.pick_model()
+    if switched:
+        print("  " + switched)
+    print(f"Loading the model ({cfg.model})…", end="", flush=True)
     ff.brain.warm_up()
     if mouth:
-        print(" her voice (first time: downloads ~330 MB)…", end="", flush=True)
+        print(" her voice…", end="", flush=True)
         mouth.warm_up()
     if ears:
         print(" and speech recognition (first time: ~480 MB)…", end="", flush=True)
@@ -186,14 +189,16 @@ def test_voice(cfg: Config) -> None:
         print(f"Sound goes to: {out['name']}  (change it in System Settings → Sound → Output)")
     except Exception as exc:
         print(f"✗ No sound output device found ({exc})")
-    for engine in ["kokoro", "say"] + (["elevenlabs"] if eleven_key() else []):
+    for engine in ["system", "kokoro"] + (["elevenlabs"] if eleven_key() else []):
         cfg.tts = engine
         mouth = Mouth(cfg)
         print(f"\n{engine}: loading…", flush=True)
         mouth.warm_up()
-        if mouth.engine != engine:
+        if mouth.engine != engine and not (engine == "system" and mouth.engine == "say"):
             print(f"  ✗ {mouth.note}")
             continue
+        if engine == "system":
+            print(f"  using the Mac voice: {cfg.say_voice}")
         print(f"  speaking now. Can you hear: \"Hello, this is the {engine} voice\"?", flush=True)
         mouth.say(f"Hello, this is the {engine} voice.", wait=True)
         print("  " + (f"✗ {mouth.note}" if mouth.note else "✓ finished without errors"))
@@ -252,11 +257,12 @@ def check(cfg: Config) -> None:
     except Exception as exc:
         line(False, "Voice: speech recognition and a microphone are available",
              f"Run: .venv/bin/pip install -r requirements.txt  ({type(exc).__name__})")
-    try:
-        import kokoro  # noqa: F401
-        line(True, f"Her voice: Kokoro ({cfg.voice})")
-    except Exception as exc:
-        line(False, "Her voice: Kokoro", f"Run: uv pip install -r requirements.txt  ({type(exc).__name__}). Until then she uses the Mac's voice.")
+    from .voice import best_system_voice
+
+    voice = best_system_voice(cfg.system_voice)
+    line(bool(voice) or cfg.tts != "system", f"Her voice: {voice or cfg.tts}",
+         "No Premium Mac voice yet (she'll use the heavier Kokoro). For a natural, light one: System Settings → "
+         "Accessibility → Spoken Content → System Voice → Manage Voices → English → download \"Zoe (Premium)\"")
     from .brain import Brain
 
     mem = Brain(cfg).memory_note()
