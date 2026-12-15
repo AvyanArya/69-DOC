@@ -112,18 +112,20 @@ def clouds(orb: "Orb") -> list[tuple[float, float, float, float, float]]:
     return out
 
 
-# ---------------------------------------------------------------- the "iridescent" style: a sphere made of glowing rings
+# ---------------------------------------------------------------- the "iridescent" style: a 3D sphere of glowing rings
 
-# How each state moves the ring sphere: wave height, wave speed, brightness, how much the colours cycle,
-# a pulse (speaking), and a colour tint (0 = violet/lilac, 1 = cool blue-white, -1 = warmer).
+# How each state moves the sphere. spin: turns per second around its own axis; tumble: how far (degrees) that axis
+# tips over; precess: how fast the tipped axis swings round (a gyroscope's wobble); wave/speed: the ripples running
+# round each ring; pulse: swelling with speech; cool: shift towards blue-white.
 IRIDESCENT = {
-    "idle":      dict(wave=0.6, speed=0.6, bright=0.75, cycle=0.0, pulse=0.00, tint=0.0),
-    "listening": dict(wave=0.3, speed=0.8, bright=1.00, cycle=0.0, pulse=0.03, tint=0.8),
-    "thinking":  dict(wave=1.8, speed=2.2, bright=1.00, cycle=1.0, pulse=0.02, tint=0.0),
-    "working":   dict(wave=1.0, speed=1.4, bright=0.95, cycle=0.0, pulse=0.00, tint=0.5),
-    "speaking":  dict(wave=0.9, speed=1.2, bright=1.10, cycle=0.0, pulse=0.07, tint=-0.4),
+    "idle":      dict(spin=0.35, tumble=22, precess=0.25, wave=0.5, speed=0.6, bright=0.80, pulse=0.00, cool=0.0),
+    "listening": dict(spin=0.50, tumble=10, precess=0.30, wave=0.3, speed=0.8, bright=1.00, pulse=0.03, cool=0.6),
+    "thinking":  dict(spin=1.60, tumble=38, precess=1.10, wave=1.6, speed=2.2, bright=1.00, pulse=0.02, cool=0.0),
+    "working":   dict(spin=1.00, tumble=26, precess=0.60, wave=0.9, speed=1.4, bright=0.95, pulse=0.00, cool=0.3),
+    "speaking":  dict(spin=0.70, tumble=18, precess=0.40, wave=0.8, speed=1.2, bright=1.10, pulse=0.07, cool=0.0),
 }
-VIOLET, LILAC, ICE, AMBER = (0.42, 0.12, 1.0), (0.72, 0.70, 1.0), (0.80, 0.92, 1.0), (1.0, 0.45, 0.08)
+CORE, GLOW, WARM, COOL = (0.95, 0.93, 1.0), (0.58, 0.36, 1.0), (1.0, 0.62, 0.38), (0.72, 0.88, 1.0)
+CAMERA = 4.0   # distance of the eye from the centre (in sphere radii): gives gentle perspective
 
 
 def _mix(a, b, k):
@@ -136,64 +138,75 @@ def _smooth(lo, hi, x):
 
 
 class RingSphere:
-    """Eases between the IRIDESCENT settings, like Orb does for the other styles."""
+    """A sphere made of latitude rings, rotating in 3D: it spins on its axis while that axis tips and swings
+    round. Points are lit by depth (the far side is dim) and a warm light from the right."""
 
     def __init__(self) -> None:
         self.p = dict(IRIDESCENT["idle"])
         self.target = "idle"
-        self.t = 0.0
-        self.travel = 0.0   # how far the waves have travelled (speed changes don't make them jump)
+        self.t = self.spin = self.precess = self.travel = 0.0
 
     def set_state(self, name: str) -> None:
         self.target = name if name in IRIDESCENT else "idle"
 
     def update(self, dt: float) -> None:
         self.t += dt
-        goal, k = IRIDESCENT[self.target], 1 - math.exp(-dt / 0.35)
+        goal, k = IRIDESCENT[self.target], 1 - math.exp(-dt / 0.4)
         for key in self.p:
             self.p[key] += (goal[key] - self.p[key]) * k
+        # angles accumulate, so changing speed never makes it jump
+        self.spin += dt * self.p["spin"] * 2 * math.pi * 0.25
+        self.precess += dt * self.p["precess"]
         self.travel += dt * self.p["speed"]
 
-    def runs(self, n: int = 26, steps: int = 56, bins: int = 4):
-        """The rings as runs of points that share a colour: [(points, (r, g, b), alpha)], points in sphere units
-        (radius 1, centre 0,0, y up). Each ring is a flattened circle (we look from slightly above), its height
-        set by its latitude, with a wave running round it. Colour shifts violet → lilac along the stack, with a
-        warm amber edge on one side; the back of each ring is dimmer."""
-        p, t, w = self.p, self.t, self.travel
-        tilt = math.radians(10)
+    def runs(self, n: int = 20, steps: int = 40, bins: int = 3):
+        """Rings as runs of projected points sharing a colour: [(points, (r, g, b), alpha)], sphere radius 1,
+        centre 0,0, y up."""
+        p, t = self.p, self.t
         pulse = 1 + p["pulse"] * math.sin(t * 9.0) * (0.6 + 0.4 * math.sin(t * 2.3))
+        # the axis tips by `tumble` degrees, in a direction that swings round over time
+        tip = math.radians(p["tumble"])
+        ax, az = tip * math.cos(self.precess), tip * math.sin(self.precess)
+        cy_, sy_ = math.cos(self.spin), math.sin(self.spin)
+        cx_, sx_ = math.cos(ax), math.sin(ax)
+        cz_, sz_ = math.cos(az), math.sin(az)
+        cam = math.radians(12)
+        cc, sc = math.cos(cam), math.sin(cam)
         out = []
         for i in range(n):
             f = (i + 0.5) / n
             lat = (f - 0.5) * math.pi
-            radius, height = math.cos(lat) * pulse, 0.92 * math.sin(lat) * pulse
-            phase = 0.5 + 0.5 * math.sin(f * 31 - w * 1.2 + p["cycle"] * t * 1.5)
-            base = _mix(VIOLET, LILAC, phase)
-            if p["tint"] > 0:
-                base = _mix(base, ICE, p["tint"] * 0.7)
-            glow = 0.55 + 0.45 * math.sin(f * 9 - w)   # rings brighten and fade in a slow travelling band
-            run, run_key = [], None
+            r0, y0 = math.cos(lat), math.sin(lat)
+            band = 0.6 + 0.4 * math.sin(f * 9 - self.travel)          # a slow travelling band of brightness
+            run, key_prev, meta = [], None, None
             for s in range(steps + 1):
                 u = 2 * math.pi * s / steps
-                wave = 0.045 * p["wave"] * math.sin(3 * u + lat * 5 - w * 1.4)
-                x = math.cos(u) * radius * (1 + wave)
-                y = height + 0.23 * math.sin(u) * radius * (1 + wave) + 0.6 * wave * radius
-                x, y = x * math.cos(tilt) - y * math.sin(tilt), x * math.sin(tilt) + y * math.cos(tilt)
-                back = math.sin(u) > 0                       # the far side of the ring
-                warm = _smooth(0.25, 0.95, math.cos(u)) * (0.9 + 0.3 * min(0.0, p["tint"]) * -1)
-                key = (back, min(bins - 1, int(warm * bins)))
-                if key != run_key and run:
-                    out.append(self._finish(run, run_key, base, glow, bins))
-                    run = [run[-1]]                          # keep runs joined up
-                run_key = key
-                run.append((x, y))
-            out.append(self._finish(run, run_key, base, glow, bins))
+                wave = 0.05 * p["wave"] * math.sin(3 * u + lat * 5 - self.travel * 1.4)
+                r = r0 * (1 + wave) * pulse
+                x, y, z = r * math.cos(u), (y0 + 0.5 * wave * r0) * pulse, r * math.sin(u)
+                x, z = x * cy_ + z * sy_, -x * sy_ + z * cy_                # spin round its own axis
+                y, z = y * cx_ - z * sx_, y * sx_ + z * cx_                # tip the axis
+                x, y = x * cz_ - y * sz_, x * sz_ + y * cz_
+                y, z = y * cc - z * sc, y * sc + z * cc                    # we look from slightly above
+                scale = CAMERA / (CAMERA - z)                              # perspective: nearer is bigger
+                px, py = x * scale, y * scale
+                depth = (z + 1) / 2                                        # 0 = far side, 1 = nearest
+                key = (min(bins, int(depth * (bins + 1))), min(bins - 1, int(_smooth(0.2, 1.0, px) * bins)))
+                if key != key_prev and run:
+                    out.append(self._finish(run, key_prev, band))
+                    run = [run[-1]]
+                key_prev = key
+                run.append((px, py))
+            out.append(self._finish(run, key_prev, band))
         return out
 
-    def _finish(self, pts, key, base, glow, bins):
-        back, warm_bin = key
-        colour = _mix(base, AMBER, (warm_bin + 0.5) / bins * 0.85)
-        alpha = glow * self.p["bright"] * (0.35 if back else 1.0)
+    def _finish(self, pts, key, band):
+        depth_bin, warm_bin = key
+        depth = depth_bin / 3
+        colour = _mix(CORE, GLOW, (1 - depth) * 0.65)                     # far side melts into violet
+        colour = _mix(colour, WARM, warm_bin / 3 * 0.45 * depth)            # light catches the right-hand edge
+        colour = _mix(colour, COOL, self.p["cool"] * 0.6)
+        alpha = band * self.p["bright"] * (0.18 + 0.82 * depth ** 1.3)
         return pts, colour, max(0.0, min(1.0, alpha))
 
 

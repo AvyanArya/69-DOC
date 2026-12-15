@@ -66,7 +66,7 @@ def _run_panel() -> None:
                         NSWindowStyleMaskBorderless, NSWindowStyleMaskNonactivatingPanel)
     from PyObjCTools import AppHelper
 
-    from .orb import Orb, RingSphere, clouds, hsv, state_for
+    from .orb import GLOW, Orb, RingSphere, _mix, clouds, hsv, state_for
 
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)   # no Dock icon
@@ -169,10 +169,11 @@ def _run_panel() -> None:
             path.moveToPoint_(NSMakePoint(cx + pts[0][0] * R, cy + pts[0][1] * R))
             for x, y in pts[1:]:
                 path.lineToPoint_(NSMakePoint(cx + x * R, cy + y * R))
-        passes = ((max(0.8, size / 140), 1.0),) if small else ((size / 28, 0.13), (max(0.8, size / 140), 0.95))
-        for width, gain in passes:   # the small orb skips the glow pass
+        # a soft violet glow, then the bright core (the small orb skips the glow)
+        passes = ((max(0.8, size / 140), 1.0, 0.0),) if small else ((size / 26, 0.16, 0.7), (max(0.8, size / 140), 0.95, 0.0))
+        for width, gain, violet in passes:
             for (r, g, b, alpha), path in groups.items():
-                color((r, g, b), min(1.0, alpha * gain)).set()
+                color(_mix((r, g, b), GLOW, violet), min(1.0, alpha * gain)).set()
                 path.setLineWidth_(width)
                 path.setLineCapStyle_(1)    # round
                 path.stroke()
@@ -234,8 +235,36 @@ def _run_panel() -> None:
     from Quartz import CABasicAnimation, CAMediaTimingFunction
 
     MINI = 56
-    box_full, box_mini = NSMakeRect(0, 0, W, H), NSMakeRect(W - MINI - 2, H - MINI - 2, MINI, MINI)
-    orb_full, orb_mini = NSMakeRect((W - ORB) / 2, H - ORB - 6, ORB, ORB), NSMakeRect(W - MINI - 2, H - MINI - 2, MINI, MINI)
+    box_mini = orb_mini = NSMakeRect(W - MINI - 2, H - MINI - 2, MINI, MINI)
+
+    def fitted():
+        """The open box fits what's in it: just her and her status, or taller with the steps listed below."""
+        lines = len(steps)
+        w = W if lines else ORB + 36
+        h = ORB + 32 + (lines * 17 + 14 if lines else 0)
+        x = W - w                                   # stay anchored to the top-right corner
+        return {"box": NSMakeRect(x, H - h, w, h), "orb": NSMakeRect(x + (w - ORB) / 2, H - ORB - 2, ORB, ORB),
+                "title": NSMakeRect(x + 8, H - ORB - 28, w - 16, 20),
+                "body": NSMakeRect(x + 14, H - h + 8, w - 28, max(1, lines * 17 + 4))}
+
+    def relayout() -> None:
+        """Glide the open box to fit its contents (when a step is added or the list clears)."""
+        if mode["mini"]:
+            return
+        f = fitted()
+
+        def animate(ctx):
+            ctx.setDuration_(0.3)
+            ctx.setAllowsImplicitAnimation_(True)
+            blur.animator().setFrame_(f["box"])
+            orb_view.animator().setFrame_(f["orb"])
+            title.animator().setFrame_(f["title"])
+            body.animator().setFrame_(f["body"])
+
+        NSAnimationContext.runAnimationGroup_completionHandler_(animate, None)
+
+    _f = fitted()                                   # start out already hugging her
+    blur.setFrame_(_f["box"]); orb_view.setFrame_(_f["orb"]); title.setFrame_(_f["title"]); body.setFrame_(_f["body"])
     mode = {"mini": False, "idle_since": _time.time(), "frame": 0}
 
     def set_mini(mini: bool) -> None:
@@ -255,12 +284,17 @@ def _run_panel() -> None:
         blur.layer().addAnimation_forKey_(radius, "radius")
         blur.layer().setCornerRadius_(MINI / 2 if mini else 16)
 
+        f = fitted()
+
         def animate(ctx):
             ctx.setDuration_(duration)
             ctx.setTimingFunction_(timing)
             ctx.setAllowsImplicitAnimation_(True)
-            blur.animator().setFrame_(box_mini if mini else box_full)
-            orb_view.animator().setFrame_(orb_mini if mini else orb_full)
+            blur.animator().setFrame_(box_mini if mini else f["box"])
+            orb_view.animator().setFrame_(orb_mini if mini else f["orb"])
+            if not mini:
+                title.animator().setFrame_(f["title"])
+                body.animator().setFrame_(f["body"])
             for text in (title, body):
                 text.animator().setAlphaValue_(0.0 if mini else 1.0)
 
@@ -345,6 +379,8 @@ def _run_panel() -> None:
                 steps.append(mark + msg["step"])
             del steps[:-6]
         body.setStringValue_("\n".join(steps))
+        if msg.get("clear") or ("step" in msg and msg["step"]):
+            relayout()
         panel.orderFrontRegardless()
         if "ring" in msg:
             x, y = msg["ring"]
