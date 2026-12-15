@@ -1,6 +1,6 @@
 """The prompt:  python -m freefall [--dry-run] [--no-voice] [--model NAME]
 
-Type a task, or hold right ⌥ and say it. Both go into one queue and run one at a time.
+Type a task, or hold ⌥ (Option) and say it. Both go into one queue and run one at a time.
 """
 from __future__ import annotations
 
@@ -14,7 +14,9 @@ from .agent import Freefall
 from .config import Config
 from .killswitch import KILL
 
-YES = re.compile(r"^\s*(y|yes|yeah|yep|sure|ok|okay|go ahead|do it|confirm)\b", re.I)
+# yes, as people actually say it (and as speech recognition writes it): "yeah sure", "yes please", "go for it"
+YES = re.compile(r"^\W*(?:um+|uh+|oh|ah|so|well)?\W*(y|yes|yeah|yea|yah|ya|yep|yup|yes please|sure|ok|okay|o\.k\.|alright|all right|"
+                 r"go ahead|go for it|do it|please do|confirm|correct|right|absolutely|definitely|of course|sounds good)\b", re.I)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -53,6 +55,7 @@ def main(argv: list[str] | None = None) -> None:
 
         panel = Overlay(cfg.orb_style, on_click=lambda: open_and_listen(""),   # clicking the small orb
                         on_close=lambda: mouth.stop() if mouth else None,      # its X: stop talking, tuck away
+                        on_resume=lambda: ff.take_control(),                  # "Take control": she carries on
                         glass=cfg.glass)
         tools.on_click = lambda x, y: panel.send(ring=[x, y])
         tools.on_move = lambda x, y: panel.send(cursor=[x, y])
@@ -188,7 +191,7 @@ def main(argv: list[str] | None = None) -> None:
                 wake = Wake(cfg.name, open_and_listen,
                             paused=lambda: busy.is_set() or hands_free.is_set() or (mouth is not None and mouth.speaking())
                             or ears._held, mic=ears.mic)
-                ears.name_pattern = wake.pattern
+                ears.name = cfg.name
                 wake.warm_up()
                 wake.start()
         except Exception as exc:
@@ -198,15 +201,14 @@ def main(argv: list[str] | None = None) -> None:
     if mouth and mouth.note:
         print("  " + mouth.note)
     if panel and panel.glass:
-        print("  Panel: " + ("Apple's Liquid Glass" if panel.glass == "liquid" else "frosted glass")
-              + f' (to switch, set "glass": "{"frosted" if panel.glass == "liquid" else "liquid"}" in ~/.freefall/config.json)'
-              + ("" if panel.glass == "liquid" or cfg.glass == "frosted" else ". Liquid Glass needs macOS 26 or later."))
+        print("  Panel: " + {"liquid": "Apple's Liquid Glass", "light": "light frosted glass", "dark": "dark frosted glass"}
+              .get(panel.glass, panel.glass) + ' (choose with "glass": "light", "dark" or "liquid" in ~/.freefall/config.json)')
     memory = ff.brain.memory_note()
     if memory:
         print("  ⚠️  " + memory + "\n")
     if ears:
-        print(f"Say \"{cfg.name}\", click her orb, hold right ⌥ and speak, or type a task." if cfg.wake_word
-              else "Hold right ⌥ and speak, or type a task.")
+        print(f"Say \"{cfg.name}\", click her orb, hold ⌥ (Option) and speak, or type a task." if cfg.wake_word
+              else "Hold ⌥ (Option) and speak, or type a task.")
         print()
         say(f"Hi, I'm {cfg.name}. Ready when you are.", wait=True)
         open_and_listen("")                 # and straight away she's listening for what you'd like

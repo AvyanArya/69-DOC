@@ -64,7 +64,7 @@ You already have Ollama and `uv` from Jarvis.
      Mac: it goes only to the local model.
    - **Automation**: the first time Freefall uses Notes, Calendar, Chrome or System Events, macOS asks whether
      Terminal may control it. Click **OK**.
-   - **Microphone**: the first time you hold right ⌥, macOS asks whether Terminal may use the microphone. Click **OK**.
+   - **Microphone**: the first time you hold ⌥ (Option), macOS asks whether Terminal may use the microphone. Click **OK**.
    - **Screen Recording** comes in Phase 3.
 
    Then quit and reopen Terminal.
@@ -94,9 +94,14 @@ listens for your answer automatically after she finishes speaking (a tink tells 
 need to hold ⌥ to reply. Say "start over" to begin a new conversation.
 
 **Watch her work:** when she's busy, a glass panel in the top-right corner shows her orb and each step as it happens
-(✓ done, ✗ failed). On macOS 26 and later the panel is Apple's Liquid Glass; on older versions it's frosted glass
-with a bright rim, a soft inner glow, a fine grain and a shadow. At start-up she says which one she's using; to choose,
-set `"glass": "liquid"` or `"glass": "frosted"` in the config. The box fits what's in it: just her and her status, growing as steps are added.
+(✓ done, ✗ failed). The panel is light frosted glass, Apple-style: what's behind it shows through softly blurred,
+with a bright white rim and a soft shadow (on macOS 26 and later, Apple's own Liquid Glass). At start-up she says which
+she's using; to choose, set `"glass": "light"`, `"dark"` or `"liquid"` in the config.
+
+**Sharing the Mac:** you can keep using your Mac while she works. If you move the mouse away or switch to another app,
+she doesn't fight you for it: anything that needs the screen (clicking, typing, reading the window) pauses, and the
+panel says "You have control" with a **Take control** button. Opening pages carries on behind your window. Click
+**Take control** when you're done and she brings her window back and carries on. The box fits what's in it: just her and her status, growing as steps are added.
 
 The orb is a 3D sphere of glowing rings that slowly turns and tilts like a gyroscope. Each mood has its own colours:
 violet to cyan when idle, sky blue when listening, pink through violet to teal when thinking, teal to green when
@@ -236,9 +241,9 @@ Developer tests (no Mac needed): `.venv/bin/python -m pytest -q`
 
 ## Voice tests
 
-1. Hold right ⌥, say "search YouTube for Lumera", let go. She says "On it", the search opens, she says it's done.
-2. Hold right ⌥, say "draft an email to Ernie saying I'll be late". A Gmail draft opens (not sent).
-3. While she's talking, hold right ⌥: she stops talking and listens.
+1. Hold ⌥ (Option), say "search YouTube for Lumera", let go. She says "On it", the search opens, she says it's done.
+2. Hold ⌥ (Option), say "draft an email to Ernie saying I'll be late". A Gmail draft opens (not sent).
+3. While she's talking, hold ⌥ (Option): she stops talking and listens.
 
 ## Known limitations (Phase 1)
 

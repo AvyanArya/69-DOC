@@ -21,7 +21,8 @@ import threading
 class Overlay:
     """Starts the panel process and sends it messages. If anything goes wrong it quietly does nothing."""
 
-    def __init__(self, style: str = "iridescent", on_click=None, on_close=None, glass: str = "auto") -> None:
+    def __init__(self, style: str = "iridescent", on_click=None, on_close=None, glass: str = "auto",
+                 on_resume=None) -> None:
         self.proc = None
         self.glass = ""                      # "liquid" or "frosted", once the panel has started
         try:
@@ -41,6 +42,8 @@ class Overlay:
                             on_click()
                         elif word == "hide" and on_close:
                             on_close()
+                        elif word == "resume" and on_resume:
+                            on_resume()
                     except Exception:
                         pass
 
@@ -69,7 +72,7 @@ class Overlay:
 def _run_panel() -> None:
     import time as _time
 
-    from AppKit import (NSAppearance, NSEvent, NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered, NSBezierPath,
+    from AppKit import (NSAppearance, NSEvent, NSApplication, NSFontAttributeName, NSForegroundColorAttributeName, NSString, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered, NSBezierPath,
                         NSAnimationContext, NSColor, NSColorSpace, NSCompositingOperationPlusLighter, NSFont, NSGradient, NSGraphicsContext, NSMakePoint, NSMakeRect, NSPanel, NSScreen, NSStatusWindowLevel,
                         NSTextField, NSTimer, NSView, NSVisualEffectView, NSWindowCollectionBehaviorCanJoinAllSpaces,
                         NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorStationary,
@@ -102,17 +105,19 @@ def _run_panel() -> None:
     # the panel, top right: the orb, her status, then the steps
     full_rect = NSMakeRect(screen.size.width - W - 16, screen.size.height - H - 44, W, H)
     panel = floating(full_rect)
+    wanted = sys.argv[2] if len(sys.argv) > 2 else "auto"       # "auto"/"light", "dark", or "liquid"
+    light = wanted != "dark"     # light: Apple-style frosted white glass, dark text. dark: smoky glass, white text
     try:
-        panel.setAppearance_(NSAppearance.appearanceNamed_("NSAppearanceNameDarkAqua"))   # dark glass, white text
+        panel.setAppearance_(NSAppearance.appearanceNamed_("NSAppearanceNameAqua" if light else "NSAppearanceNameDarkAqua"))
     except Exception:
         pass
 
     # ---- the glass behind her. On macOS 26 and later it's Apple's own Liquid Glass, which bends and catches the
-    # light from whatever is behind it. On older macOS: frosted glass, with a sheen of light across it, a bright rim
-    # where the light catches the top edge, and a soft shadow underneath.
+    # light from whatever is behind it. On older macOS: frosted glass (light, like Apple's, unless you choose
+    # "dark"): whatever is behind shows through softly blurred, with light across it, a bright rim where the edge
+    # catches the light, and a soft shadow underneath.
     radius_now = [16.0]
     liquid = False
-    wanted = sys.argv[2] if len(sys.argv) > 2 else "auto"       # "auto", "liquid" or "frosted"
     blur = None
     if wanted in ("auto", "liquid"):
         try:
@@ -120,23 +125,39 @@ def _run_panel() -> None:
 
             blur = NSGlassEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
             blur.setCornerRadius_(16)
-            try:
-                blur.setTintColor_(NSColor.colorWithCalibratedRed_green_blue_alpha_(0.10, 0.08, 0.18, 0.30))
-            except Exception:
-                pass
+            if not light:
+                try:
+                    blur.setTintColor_(NSColor.colorWithCalibratedRed_green_blue_alpha_(0.10, 0.08, 0.18, 0.30))
+                except Exception:
+                    pass
             liquid = True
         except Exception:
             blur = None
     if blur is None:
         blur = NSVisualEffectView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
-        blur.setMaterial_(13)        # a strong blur of whatever is behind the panel
+        blur.setMaterial_(6 if light else 13)   # popover glass (light) or HUD glass (dark): a strong blur of what's behind
         blur.setBlendingMode_(0)     # blur the windows behind, not just this window
         blur.setState_(1)            # always active
         blur.setWantsLayer_(True)
         blur.layer().setCornerRadius_(16)
         blur.layer().setMasksToBounds_(True)
         panel.setHasShadow_(True)
-    print("glass " + ("liquid" if liquid else "frosted"), flush=True)
+    print("glass " + ("liquid" if liquid else "light" if light else "dark"), flush=True)
+    # how the light sits on the glass: light frosted glass is brighter and crisper at the edge
+    G = (dict(tint=0.16, diag=(0.42, 0.12, 0.0, 0.14), reflect=0.28, shade=0.05, grain=(0.012, 0.04),
+              glow=(0.30, 0.14, 0.05), rim=(0.95, 0.55, 0.35, 0.85), hairline=0.10) if light else
+         dict(tint=0.06, diag=(0.20, 0.05, 0.0, 0.05), reflect=0.16, shade=0.16, grain=(0.02, 0.07),
+              glow=(0.07, 0.04, 0.02), rim=(0.85, 0.25, 0.10, 0.45), hairline=0.0))
+
+    def _deep(c):
+        """A ring colour made richer and darker, so it reads on white glass: more saturated, lower brightness."""
+        import colorsys
+
+        h, sat, v = colorsys.rgb_to_hsv(*c)
+        return colorsys.hsv_to_rgb(h, min(1.0, sat * 1.5 + 0.25), v * 0.72)
+
+    def ink(a):
+        return NSColor.colorWithCalibratedRed_green_blue_alpha_(0.11, 0.11, 0.13, a)
 
     def white(a):
         return NSColor.colorWithCalibratedWhite_alpha_(1.0, a)
@@ -154,7 +175,7 @@ def _run_panel() -> None:
         tile = NSImage.alloc().initWithSize_((96, 96))
         tile.lockFocus()
         for _ in range(1500):
-            (white if rng.random() < 0.5 else black)(rng.uniform(0.02, 0.07)).set()
+            (white if rng.random() < 0.5 else black)(rng.uniform(*G["grain"])).set()
             NSBezierPath.fillRect_(NSMakeRect(rng.randrange(96), rng.randrange(96), 1, 1))
         tile.unlockFocus()
         return NSColor.colorWithPatternImage_(tile)
@@ -179,20 +200,20 @@ def _run_panel() -> None:
                     NSMakeRect(inset, inset, w - 2 * inset, h - 2 * inset), max(0.0, radius), max(0.0, radius))
 
             shape = rounded(0, r)
-            white(0.06).set()
+            white(G["tint"]).set()
             shape.fill()                                                    # a pale tint
-            gradient([white(0.20), white(0.05), white(0.0), white(0.05)], [0.0, 0.4, 0.7, 1.0]).drawInBezierPath_angle_(shape, -60)
+            gradient([white(a) for a in G["diag"]], [0.0, 0.4, 0.7, 1.0]).drawInBezierPath_angle_(shape, -60)
             NSGraphicsContext.currentContext().saveGraphicsState()
             shape.addClip()
-            gradient([white(0.16), white(0.0)], [0.0, 1.0]).drawInBezierPath_relativeCenterPosition_(
+            gradient([white(G["reflect"]), white(0.0)], [0.0, 1.0]).drawInBezierPath_relativeCenterPosition_(
                 NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(-w * 0.1, h * 0.55, w * 0.9, h * 0.8)), NSMakePoint(-0.2, 0.3))
-            gradient([black(0.0), black(0.16)], [0.0, 1.0]).drawInRect_angle_(NSMakeRect(0, 0, w, min(h * 0.35, 60)), -90)
+            gradient([black(0.0), black(G["shade"])], [0.0, 1.0]).drawInRect_angle_(NSMakeRect(0, 0, w, min(h * 0.35, 60)), -90)
             if Sheen.texture is None:
                 Sheen.texture = grain()
             Sheen.texture.set()
             NSBezierPath.fillRect_(b)                                       # frosted grain
             NSGraphicsContext.currentContext().restoreGraphicsState()
-            for inset, alpha in ((2.0, 0.07), (4.0, 0.04), (6.5, 0.02)):   # a soft glow just inside the edge
+            for inset, alpha in zip((2.0, 4.0, 6.5), G["glow"]):            # a soft glow just inside the edge
                 ring = rounded(inset, r - inset)
                 ring.setLineWidth_(2.0)
                 white(alpha).set()
@@ -201,7 +222,12 @@ def _run_panel() -> None:
             rim = rounded(0, r)
             rim.appendBezierPath_(rounded(1.3, r - 1.3))
             rim.setWindingRule_(1)                                          # even-odd: just the thin ring
-            gradient([white(0.85), white(0.25), white(0.10), white(0.45)], [0.0, 0.35, 0.65, 1.0]).drawInBezierPath_angle_(rim, -45)
+            gradient([white(a) for a in G["rim"]], [0.0, 0.35, 0.65, 1.0]).drawInBezierPath_angle_(rim, -45)
+            if G["hairline"]:                                               # a faint outline, so it reads on white
+                edge = rounded(0.25, r - 0.25)
+                edge.setLineWidth_(0.5)
+                black(G["hairline"]).set()
+                edge.stroke()
 
     sheen = None
     if not liquid:
@@ -276,7 +302,8 @@ def _run_panel() -> None:
         R = size * (0.40 - 0.04 * grown)           # the small orb fills its circle
         ctx = NSGraphicsContext.currentContext()
         ctx.saveGraphicsState()
-        ctx.setCompositingOperation_(NSCompositingOperationPlusLighter)
+        if not light:
+            ctx.setCompositingOperation_(NSCompositingOperationPlusLighter)   # light adds up where rings cross
         runs = orb.runs(n=20, steps=40)
         # pieces with (nearly) the same colour and brightness share one path: far fewer draw calls
         groups: dict = {}
@@ -289,11 +316,14 @@ def _run_panel() -> None:
             for x, y in pts[1:]:
                 path.lineToPoint_(NSMakePoint(cx + x * R, cy + y * R))
         # a soft glow in the rings' own colours, then the bright core (the small orb skips the glow)
-        passes = ((size / 26, 0.18 * grown, 0.25),) if grown > 0.05 else ()
-        passes += ((max(0.8, size / 140), 1.0 - 0.05 * grown, 0.0),)
+        passes = ((size / 26, (0.14 if light else 0.18) * grown, 0.25),) if grown > 0.05 else ()
+        passes += ((max(1.3, size / 85) if light else max(0.8, size / 140), (1.35 if light else 1.0) - 0.05 * grown, 0.0),)
         for width, gain, violet in passes:
             for (r, g, b, alpha), path in groups.items():
-                color(_mix((r, g, b), GLOW, violet), min(1.0, alpha * gain)).set()
+                c = _mix((r, g, b), GLOW, violet)
+                if light:                                   # deeper, richer colours that read on white glass
+                    c = _deep(c)
+                color(c, min(1.0, alpha * gain)).set()
                 path.setLineWidth_(width)
                 path.setLineCapStyle_(1)    # round
                 path.stroke()
@@ -338,7 +368,7 @@ def _run_panel() -> None:
         t = NSTextField.labelWithString_("")
         t.setFrame_(NSMakeRect(14, y, W - 28, h))
         t.setFont_(NSFont.boldSystemFontOfSize_(size) if bold else NSFont.systemFontOfSize_(size))
-        t.setTextColor_(NSColor.whiteColor().colorWithAlphaComponent_(alpha))
+        t.setTextColor_(ink(alpha) if light else NSColor.whiteColor().colorWithAlphaComponent_(alpha))
         t.setMaximumNumberOfLines_(0)
         if centre:
             t.setAlignment_(1)
@@ -361,15 +391,20 @@ def _run_panel() -> None:
         o = full_rect.origin
         return NSMakeRect(o.x + r.origin.x, o.y + r.origin.y, r.size.width, r.size.height)
 
+    mode: dict = {}
+    TAKE_W = 132
+
     def fitted():
         """The open box fits what's in it: just her and her status, or taller with the steps listed below."""
         lines = len(steps)
+        button = 40 if mode.get("paused") else 0      # room for "Take control"
         w = W if lines else ORB + 36
-        h = ORB + 32 + (lines * 17 + 14 if lines else 0)
+        h = ORB + 32 + (lines * 17 + 14 if lines else 0) + button
         x = W - w                                   # stay anchored to the top-right corner
         return {"box": NSMakeRect(x, H - h, w, h), "orb": NSMakeRect(x + (w - ORB) / 2, H - ORB - 2, ORB, ORB),
                 "title": NSMakeRect(x + 8, H - ORB - 28, w - 16, 20),
-                "body": NSMakeRect(x + 14, H - h + 8, w - 28, max(1, lines * 17 + 4))}
+                "body": NSMakeRect(x + 14, H - h + 8, w - 28, max(1, lines * 17 + 4)),
+                "button": NSMakeRect(x + (w - TAKE_W) / 2, H - ORB - 30 - 36, TAKE_W, 28)}
 
     # ---- every change of size glides, drawn frame by frame at 60 a second, so nothing ever jumps
     anim = {"timer": None, "src": None, "dst": None, "start": 0.0, "dur": 0.5, "spring": False}
@@ -435,7 +470,7 @@ def _run_panel() -> None:
 
     _f = fitted()                                   # start out already hugging her
     blur.setFrame_(_f["box"]); orb_view.setFrame_(_f["orb"]); title.setFrame_(_f["title"]); body.setFrame_(_f["body"])
-    mode = {"mini": False, "idle_since": _time.time(), "frame": 0, "dismissed": False, "big": False}
+    mode.update({"mini": False, "idle_since": _time.time(), "frame": 0, "dismissed": False, "big": False, "paused": False})
 
     def set_mini(mini: bool) -> None:
         """Shrink the whole box into a small orb in the corner, or open it back out, smoothly."""
@@ -455,7 +490,7 @@ def _run_panel() -> None:
         hover()
         mode["frame"] += 1
         idle = orb.target == "idle"
-        if idle and not mode["mini"] and now - mode["idle_since"] > 4:
+        if idle and not mode["mini"] and not mode["paused"] and now - mode["idle_since"] > 4:
             set_mini(True)                              # shrink to the corner a few seconds after finishing
         lively = orb.target in ("listening", "speaking")
         if mode["frame"] % (6 if idle and mode["mini"] and not mode["big"] else 1 if lively else 2):
@@ -518,9 +553,9 @@ def _run_panel() -> None:
 
         def drawRect_(self, rect):
             disc = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(1, 1, XS - 2, XS - 2))
-            NSColor.colorWithCalibratedWhite_alpha_(0.0, 0.35).set()
+            (white(0.85) if light else black(0.35)).set()
             disc.fill()
-            white(0.30).set()
+            (black(0.12) if light else white(0.30)).set()
             disc.setLineWidth_(1.0)
             disc.stroke()
             cross = NSBezierPath.bezierPath()
@@ -528,7 +563,7 @@ def _run_panel() -> None:
             cross.moveToPoint_(NSMakePoint(7.5, XS - 7.5)); cross.lineToPoint_(NSMakePoint(XS - 7.5, 7.5))
             cross.setLineWidth_(1.6)
             cross.setLineCapStyle_(1)
-            white(0.9).set()
+            (ink(0.75) if light else white(0.9)).set()
             cross.stroke()
 
         def mouseDown_(self, event):
@@ -536,6 +571,32 @@ def _run_panel() -> None:
             mode["dismissed"] = True
             closer.orderOut_(None)
             set_mini(True)
+
+    class TakeButton(NSView):
+        """ "Take control": hand the Mac back to her, and she carries on."""
+
+        def acceptsFirstMouse_(self, event):
+            return True
+
+        def drawRect_(self, rect):
+            b = self.bounds()
+            pill = NSBezierPath.bezierPathWithRoundedRect_xRadius_yRadius_(NSMakeRect(0.5, 0.5, b.size.width - 1, b.size.height - 1), 14, 14)
+            (ink(0.88) if light else white(0.92)).set()
+            pill.fill()
+            text = NSString.stringWithString_("Take control")
+            attrs = {NSFontAttributeName: NSFont.systemFontOfSize_weight_(13, 0.3),
+                     NSForegroundColorAttributeName: white(1.0) if light else ink(1.0)}
+            size = text.sizeWithAttributes_(attrs)
+            text.drawAtPoint_withAttributes_(NSMakePoint((b.size.width - size.width) / 2, (b.size.height - size.height) / 2), attrs)
+
+        def mouseDown_(self, event):
+            print("resume", flush=True)
+            taker.orderOut_(None)
+
+    taker = floating(NSMakeRect(0, 0, TAKE_W, 28))
+    taker.setIgnoresMouseEvents_(False)
+    taker.setLevel_(NSStatusWindowLevel + 1)
+    taker.setContentView_(TakeButton.alloc().initWithFrame_(NSMakeRect(0, 0, TAKE_W, 28)))
 
     closer = floating(NSMakeRect(0, 0, XS, XS))
     closer.setIgnoresMouseEvents_(False)
@@ -565,6 +626,13 @@ def _run_panel() -> None:
             over = x0 <= m.x <= x0 + box.size.width and y0 <= m.y <= y0 + box.size.height
             if over:
                 closer.setFrameOrigin_((x0 + box.size.width - XS - 8, y0 + box.size.height - XS - 8))
+        if mode["paused"] and not mode["mini"] and anim["timer"] is None:
+            o, b = panel.frame().origin, fitted()["button"]
+            taker.setFrameOrigin_((o.x + b.origin.x, o.y + b.origin.y))
+            if not taker.isVisible():
+                taker.orderFrontRegardless()
+        elif taker.isVisible():
+            taker.orderOut_(None)
         if over and not shown_x[0]:
             closer.setAlphaValue_(0.0)
             closer.orderFrontRegardless()
@@ -576,6 +644,12 @@ def _run_panel() -> None:
     def handle(msg: dict) -> None:
         if msg.get("clear"):
             steps.clear()
+        if "paused" in msg:                             # she's waiting for you to hand back control
+            mode["paused"] = bool(msg["paused"])
+            if mode["paused"]:
+                mode["dismissed"] = False
+                set_mini(False)
+            relayout()
         if "level" in msg and hasattr(orb, "set_level"):
             orb.set_level(float(msg["level"]))      # your voice's loudness, while she listens
         if "status" in msg:

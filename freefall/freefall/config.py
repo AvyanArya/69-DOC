@@ -24,7 +24,7 @@ class Config:
     my_name: str = ""              # optional: lets "email myself" and "sign it from me" work
     my_email: str = ""
     kill_hotkey: str = "<esc>"     # Escape stops her (anywhere on the Mac, while she's doing something)
-    talk_key: str = "alt_r"        # hold to talk (right Option)
+    talk_key: str = "alt"          # hold to talk: either Option key, on its own
     tts: str = "system"            # her voice: "system" (best macOS Premium voice: natural and very light),
                                    # "kokoro" (free, local, natural, but heavy), "elevenlabs" (opt-in), "say"
     system_voice: str = ""         # a specific macOS voice, e.g. "Zoe (Premium)"; empty picks the best installed
@@ -32,8 +32,8 @@ class Config:
     voice_speed: float = 1.0
     say_voice: str = "Samantha"    # the Mac's built-in voice, used as a fallback
     elevenlabs_voice: str = "Xb7hH8MSUJpSbSDYk0k2"   # "Alice", a British ElevenLabs voice (only if tts is "elevenlabs")
-    orb_style: str = "iridescent"
-    glass: str = "auto"            # the panel: "auto" (Liquid Glass on macOS 26+, else frosted), "liquid" or "frosted"  # the orb: "iridescent" (sphere of glowing undulating rings), "glass", or "rings"
+    orb_style: str = "iridescent"   # the orb: "iridescent" (sphere of glowing rings), "glass", or "rings"
+    glass: str = "auto"            # the panel: "auto" (Liquid Glass on macOS 26+, else light frosted glass), "light", "dark" or "liquid"
     speech_model: str = "mlx-community/whisper-small.en-mlx"
     log_file: str = str(HOME / "actions.jsonl")
 

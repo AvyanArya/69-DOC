@@ -334,12 +334,11 @@ class Ears:
         self.on_level = on_level      # told how loud you are while recording (so her orb can move with your voice)
         self.on_state: Callable[[str], None] | None = None   # told when you've finished speaking, or nothing was heard
         self._level_at = 0.0
-        self._frames: list = []
-        self._stream = None
         self._held = False
-        self._lock = threading.Lock()
+        self._start_at = 0
         self.mic = Mic()                  # always-open microphone shared with the "Ava" listener
-        self.name_pattern = None          # set by Wake: strips "Ava," from the start of what you said
+        self.mic.on_block = lambda level: self._held and self._report_level(level)   # orb moves while Option is held
+        self.name = "Ava"                 # her name: stripped from the start of what you said after "Ava"
 
     def warm_up(self) -> None:
         """Load (and on first run, download) the speech model, so the first time you talk isn't slow."""
@@ -348,53 +347,66 @@ class Ears:
         transcribe(np.zeros(RATE // 2, dtype=np.float32), self.model)
 
     def start(self) -> None:
+        """Hold Option (either one, on its own) and speak; let go to send. Option held together with another key is
+        a normal shortcut, so that's left alone."""
         from pynput import keyboard
 
         self.mic.start()
+        names = {"alt": ("alt", "alt_l", "alt_r"), "option": ("alt", "alt_l", "alt_r"),
+                 "alt_r": ("alt", "alt_l", "alt_r")}.get(self.key_name, (self.key_name,))
+        targets = {getattr(keyboard.Key, n) for n in names if hasattr(keyboard.Key, n)}
+        state = {"down": False, "other": False, "active": False, "since": 0.0}
 
-        target = getattr(keyboard.Key, self.key_name)
+        def activate(token: float) -> None:
+            time.sleep(0.25)        # held on its own for a moment: it's for talking, not a shortcut
+            if state["down"] and not state["other"] and state["since"] == token:
+                state["active"] = True
+                self._held = True
+                if self.on_start:
+                    self.on_start()   # e.g. stop her talking, so she doesn't hear herself
+                chime("Tink")
 
         def down(key):
-            if key == target and not self._held:
-                self._held = True
-                self._begin()
+            if key in targets:
+                if not state["down"]:
+                    state.update(down=True, other=False, active=False, since=time.time())
+                    self._start_at = max(self.mic.oldest(), self.mic.count - 6)   # from the moment you pressed it
+                    threading.Thread(target=activate, args=(state["since"],), daemon=True).start()
+            elif state["down"]:
+                state["other"] = True   # Option + another key: a shortcut
 
         def up(key):
-            if key == target and self._held:
-                self._held = False
-                threading.Thread(target=self._finish, daemon=True).start()
+            if key in targets and state["down"]:
+                state["down"] = False
+                if state["active"]:
+                    state["active"] = False
+                    self._held = False
+                    threading.Thread(target=self._finish, daemon=True).start()
 
         listener = keyboard.Listener(on_press=down, on_release=up)
         listener.daemon = True
         listener.start()
 
-    def _begin(self) -> None:
-        import sounddevice as sd
-
-        if self.on_start:
-            self.on_start()   # e.g. stop her talking, so she doesn't hear herself
-        chime("Tink")
-        with self._lock:
-            self._frames = []
-            self._stream = sd.InputStream(samplerate=RATE, channels=1, dtype="float32",
-                                          callback=lambda data, n, t, status: self._heard(data))
-            self._stream.start()
-
-    def _heard(self, data) -> None:
-        self._frames.append(data.copy())
-        self._report(data)
-
-    def _report(self, data) -> None:
-        """Pass on the loudness, about 20 times a second."""
-        if self.on_level is None or time.time() - self._level_at < 0.05:
-            return
+    def _finish(self) -> None:
+        """You let go of Option: take what the shared microphone heard while it was held, and work out the words."""
         import numpy as np
 
-        self._level_at = time.time()
-        try:
-            self.on_level(float(np.sqrt(np.mean(data ** 2))))
-        except Exception:
-            pass
+        time.sleep(0.2)  # catch the end of the last word
+        blocks = self.mic.read_from(self._start_at, timeout=0.1)
+        chime("Pop")
+        if not blocks:
+            self._said("nothing")
+            return
+        audio = np.concatenate([d for _, d, _ in blocks])
+        if len(audio) < RATE * 0.4 or max(lv for _, _, lv in blocks) < 0.01:
+            self._said("nothing")
+            return  # a tap, or silence
+        self._said("thinking")
+        text = transcribe(audio, self.model)
+        if text and not text.strip(" .!?").lower() in ("", "you", "thank you", "thanks for watching"):
+            self.on_text(text)
+        else:
+            self._said("nothing")
 
     def listen_once(self, wait_for_speech: float = 6.0, end_silence: float = 0.8, longest: float = 20.0,
                     start: int | None = None, talking: bool = False) -> str:
@@ -459,10 +471,10 @@ class Ears:
             return ""
         self._said("thinking")      # stop showing "Listening" straight away, while the words are worked out
         text = transcribe(np.concatenate(frames), self.model)
-        if not fresh and self.name_pattern is not None:  # it began with her name: keep only what came after it
-            m = self.name_pattern.match(text)
-            if m:
-                text = m.group(2).strip()
+        if not fresh:                                   # it began with her name: keep only what came after it
+            matched, rest = match_name(text, self.name)
+            if matched:
+                text = rest
         if text.strip(" .!?,").lower() in ("", "you", "thank you", "thanks for watching"):
             self._said("nothing")
             return ""
@@ -484,32 +496,6 @@ class Ears:
                 self.on_state(what)
             except Exception:
                 pass
-
-    def _finish(self) -> None:
-        import numpy as np
-
-        time.sleep(0.15)  # catch the end of the last word
-        with self._lock:
-            if self._stream is None:
-                return
-            self._stream.stop()
-            self._stream.close()
-            self._stream = None
-            frames, self._frames = self._frames, []
-        chime("Pop")
-        if not frames:
-            self._said("nothing")
-            return
-        audio = np.concatenate(frames)[:, 0]
-        if len(audio) < RATE * 0.4 or float(np.sqrt(np.mean(audio ** 2))) < 0.003:
-            self._said("nothing")
-            return  # a tap, or silence
-        self._said("thinking")
-        text = transcribe(audio, self.model)
-        if text and not text.strip(" .!?").lower() in ("", "you", "thank you", "thanks for watching"):
-            self.on_text(text)
-        else:
-            self._said("nothing")
 
 
 WHISPER = threading.Lock()   # the speech recogniser (MLX) must only be used by one thread at a time
@@ -539,6 +525,7 @@ class Mic:
         self.cond = threading.Condition()
         self._started = False
         self.problem = ""
+        self.on_block: Callable[[float], None] | None = None   # told each block's loudness
 
     def start(self) -> None:
         if not self._started:
@@ -557,6 +544,8 @@ class Mic:
                         data, _ = stream.read(self.BLOCK)
                         mono = data[:, 0].copy()
                         level = float(np.sqrt(np.mean(mono ** 2)))
+                        if self.on_block is not None:
+                            self.on_block(level)
                         with self.cond:
                             self.blocks.append((self.count, mono, level))
                             self.count += 1
@@ -575,6 +564,26 @@ class Mic:
             if self.count <= index:
                 self.cond.wait(timeout)
             return [b for b in self.blocks if b[0] >= index]
+
+
+NAME_SOUNDALIKES = {"eva", "aiva", "avah", "ava's", "eva's", "avva", "aava", "ayva", "abba", "avia", "aver", "ova"}
+
+
+def match_name(text: str, name: str = "Ava") -> tuple[bool, str]:
+    """Does this start with her name, allowing for how speech recognition mishears it ("Eva", "Ayva", "Avi")?
+    Returns (matched, what came after the name)."""
+    import difflib
+    import re
+
+    name = name.lower()
+    words = list(re.finditer(r"[\w']+", text))
+    for n, m in enumerate(words[:2]):               # the name, or "hey"/"ok" then the name
+        w = m.group().lower()
+        close = w == name or w in NAME_SOUNDALIKES or (
+            len(w) <= len(name) + 2 and difflib.SequenceMatcher(None, w, name).ratio() >= 0.66)
+        if close and (n == 0 or words[0].group().lower() in ("hey", "hi", "ok", "okay", "oh", "yo")):
+            return True, text[m.end():].lstrip(" .,!?:;-").rstrip()
+    return False, ""
 
 
 class Wake:
@@ -643,10 +652,10 @@ class Wake:
             text = transcribe(audio, self.MODEL, prompt=f"{self.name}.")
         except Exception:
             return
-        m = self.pattern.match(text)
-        if not m:
+        matched, rest = match_name(text, self.name)
+        if not matched:
             return
-        rest = m.group(2).strip(" .,!?")
+        rest = rest.strip(" .,!?")
         if still_talking:
             self.on_wake("", start=began, talking=True)       # "Ava, could you…" still going: keep listening from the start
         elif len(rest.split()) >= 2:

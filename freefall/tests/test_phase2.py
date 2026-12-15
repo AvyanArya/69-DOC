@@ -125,11 +125,13 @@ def test_simple_requests_finish_without_another_round_trip(tmp_path, mac):
 def test_wake_word_matching():
     from freefall.voice import Wake
 
-    w = Wake("Ava", lambda rest, **kw: None, lambda: False, mic=None)
-    assert w.pattern.match("Hey Ava, open Safari.").group(2).startswith("open Safari")
-    assert w.pattern.match("Eva?")
-    assert not w.pattern.match("Ever since then")
-    assert not w.pattern.match("Have a look at this")
+    from freefall.voice import match_name
+
+    assert match_name("Hey Ava, open Safari.") == (True, "open Safari.")
+    for misheard in ("Eva?", "Ayva.", "Avi, open notes", "Ava's", "OK Eva, what time is it"):
+        assert match_name(misheard)[0], misheard
+    for other in ("Ever since then", "Have a look at this", "I was away", "Open YouTube"):
+        assert not match_name(other)[0], other
 
 
 def test_orb_moves_with_your_voice_and_settles_when_quiet():
@@ -276,11 +278,9 @@ def test_nothing_said_means_nothing_heard(monkeypatch):
 
 
 def test_after_her_name_nothing_you_said_is_lost(monkeypatch):
-    import re
 
     # you said "Ava, could you open YouTube" in one go: listening carries on from the start of it
     ears, got = _ears(monkeypatch, [0.08] * 60 + [0.002] * 400, heard="Ava, could you open YouTube?")
-    ears.name_pattern = re.compile(r"^\W*(?:hey)?\W*(ava)\b\W*(.*)$", re.I | re.S)
     assert ears.listen_once(start=0, talking=True) == "could you open YouTube?"
 
 

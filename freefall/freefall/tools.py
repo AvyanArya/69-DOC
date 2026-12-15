@@ -29,15 +29,33 @@ def _run(cmd: list[str], timeout: float = 20) -> str:
 
 # ------------------------------------------------------------------ apps and links
 
+background = False   # set while you're using the Mac: pages and apps open behind your window, not over it
+
+
+def _open(*args: str) -> None:
+    _run(["open", "-g", *args] if background else ["open", *args])
+
+
+def pointer() -> tuple[float, float] | None:
+    """Where the pointer is now (screen points, top-left origin)."""
+    try:
+        import Quartz
+
+        p = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+        return (p.x, p.y)
+    except Exception:
+        return None
+
+
 def open_app(name: str) -> str:
-    _run(["open", "-a", name])
+    _open("-a", name)
     return f"Opened {name}."
 
 
 def open_url(url: str, browser: str) -> str:
     if "://" not in url:
         url = "https://" + url
-    _run(["open", "-a", browser, url])
+    _open("-a", browser, url)
     return f"Opened {url} in {browser}."
 
 

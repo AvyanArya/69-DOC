@@ -6,6 +6,7 @@ actions worked. Phase 2 adds reading the app's accessibility tree, so it can cli
 from __future__ import annotations
 
 import re
+import threading
 import time
 from datetime import datetime
 from typing import Callable
@@ -26,6 +27,10 @@ Actions:
 
 Fixed AppleScript library (use with run_applescript, e.g. {{"script": "notes_new", "params": {{"title": "...", "body": ""}}}}):
 {scripts}
+
+Spoken requests come through speech recognition, so words can be misheard or misspelt ("you tube", "know
+notes", "sent" for "send"). Work out what the user most likely meant rather than taking it literally; only ask if it's
+genuinely unclear.
 
 Talking and planning:
 - If the user is chatting, asking something, or planning with you (e.g. "help me plan my revision tonight"), use
@@ -86,6 +91,11 @@ class Freefall:
         self.elements: dict[int, ax.Element] = {}   # the latest list of on-screen elements, by number
         self.shot: dict = {}            # where the window in the latest screenshot is on screen
         self.image = ""                 # a screenshot waiting to be shown to the model (base64)
+        # sharing the Mac: if you take over (move the mouse, switch apps) she pauses screen work until you click
+        # "Take control" on her panel
+        self.resume = threading.Event()
+        self.her_app = ""               # the app she's working in
+        self.her_pointer = None         # where she left the pointer
 
     # ------------------------------------------------------------------ one task
     def run(self, task: str) -> str:
@@ -116,6 +126,7 @@ class Freefall:
                     {"role": "user", "content": f"User: {task}\n\n(Now: {now})\nOn screen now:\n{self._look()}"}]
         self.awaiting_answer = False
         self.elements = {}
+        self.her_app, self.her_pointer = "", (None if self.dry_run else tools.pointer())
         self.event(clear=True, status="Thinking")
         result = self._loop(task, messages)
         self.transcript = messages[1:]
@@ -184,6 +195,17 @@ class Freefall:
                     self.log.write(task=task, step=step, action=action, args=args, event="declined")
                     return "Cancelled: you said no."
 
+            # sharing the Mac: if you've taken over, screen work waits for you; opening pages carries on behind you
+            yours = self._you_have_control()
+            if yours and action in SCREEN:
+                try:
+                    if not self._wait_for_control():
+                        return "I waited a long time for you to hand back control, so I've stopped there."
+                except Stopped:
+                    return "Stopped by the kill switch."
+                yours = False
+            tools.background = yours
+
             # act
             started = time.perf_counter()
             ok = True
@@ -207,13 +229,17 @@ class Freefall:
             # read the window's controls only when working inside an app (reading a big web page takes time)
             full = action in ("look", "click_element", "type_into", "scroll", "click_point") or (not ok and action in ("hotkey", "type_text"))
             screen = self._look(full=full)
-            check = self._verify(action, args) if ok and not self.dry_run else ""
+            check = self._verify(action, args) if ok and not self.dry_run and not yours else ""
             ok = ok and not check
-            if ok and not self.dry_run and self.cfg.show_cursor and action in ONE_STEP:
-                try:
-                    tools.point_at_front()            # show where she's working
-                except Stopped:
-                    return "Stopped by the kill switch."
+            tools.background = False
+            if ok and not self.dry_run and not yours:
+                if self.cfg.show_cursor and action in ONE_STEP:
+                    try:
+                        tools.point_at_front()            # show where she's working
+                    except Stopped:
+                        return "Stopped by the kill switch."
+                self.her_app = tools.front_window_box().get("app", "") or self.her_app
+                self.her_pointer = tools.pointer()
             self.out(f"      {'✓' if ok else '✗'} {result}{'  ' + check if check else ''}   ({time.perf_counter() - started:.1f}s)")
             self.event(step="", ok=ok)
 
@@ -233,6 +259,41 @@ class Freefall:
                          "if the task is complete.")
             messages.append({"role": "user", "content": f"Result: {result} {check}{nudge}\n\nOn screen now:\n{screen}\n\nNext action?"})
         return f"I stopped after {self.cfg.max_steps} steps without finishing."
+
+    # ------------------------------------------------------------------ sharing the Mac with you
+    def _you_have_control(self) -> bool:
+        """Have you taken over: moved the pointer away from where she left it, or switched to another app?"""
+        if self.dry_run:
+            return False
+        here = tools.pointer()
+        if self.her_pointer and here and abs(here[0] - self.her_pointer[0]) + abs(here[1] - self.her_pointer[1]) > 60:
+            return True
+        if self.her_app:
+            front = tools.front_window_box().get("app", "")
+            return bool(front) and front != self.her_app
+        return False
+
+    def _wait_for_control(self, longest: float = 600) -> bool:
+        """Pause until you click "Take control" on her panel. Then bring her app back and carry on."""
+        self.out("  ⏸  You're using the Mac, so I've paused. Click \"Take control\" on my panel when I can carry on.")
+        self.event(status="You have control", paused=True)
+        self.resume.clear()
+        began = time.time()
+        while not self.resume.wait(0.2):
+            KILL.check()
+            if time.time() - began > longest:
+                self.event(paused=False)
+                return False
+        self.event(status="Working", paused=False)
+        if self.her_app:
+            tools.open_app(self.her_app)          # her window back in front
+            time.sleep(0.5)
+        self.her_pointer = tools.pointer()
+        return True
+
+    def take_control(self) -> None:
+        """You clicked "Take control": she carries on."""
+        self.resume.set()
 
     # ------------------------------------------------------------------ looking and checking
     def _act(self, action: str, args: dict, target) -> str:
@@ -293,7 +354,8 @@ class Freefall:
         return f"(Check: expected {expected} in front, but it's {front or 'something else'}.)"
 
 
-TRANSCRIPT_LIMIT = 7000   # characters (about 2,500 words of model input) before the conversation is condensed
+TRANSCRIPT_LIMIT = 7000
+SCREEN = {"look", "see", "click_element", "type_into", "click_point", "scroll", "hotkey", "type_text"}   # need the screen   # characters (about 2,500 words of model input) before the conversation is condensed
 
 ONE_STEP = {"open_url", "web_search", "draft_gmail", "run_applescript", "open_app"}
 
