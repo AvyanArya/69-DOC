@@ -28,7 +28,13 @@ Fixed AppleScript library (use with run_applescript, e.g. {{"script": "notes_new
 How to work:
 - Prefer the most direct action: web_search for searching, open_url for a known site, draft_gmail for emails,
   the AppleScript library for Notes, Reminders, Calendar, music and window positions. Most tasks need 1 to 3 actions.
+- open_url, web_search and draft_gmail open the browser themselves: never open_app the browser first.
+- Don't wait after opening a page or searching; the user can see the result.
 - Set "last": true on the action that completes the task, so you don't need an extra "done" step.
+  Examples:
+  "go to bbc.co.uk" -> {{"thought": "open the site", "action": "open_url", "args": {{"url": "bbc.co.uk"}}, "last": true}}
+  "search YouTube for cats" -> {{"thought": "search", "action": "web_search", "args": {{"query": "cats", "site": "youtube"}}, "last": true}}
+  "email Sam saying hi" (address unknown) -> {{"thought": "draft it", "action": "draft_gmail", "args": {{"to": "Sam", "subject": "Hi", "body": "Hi Sam,"}}, "last": true}}
 - After each action you're told the result and what's in front of the screen. If something failed, try another way.
 - Emails are only ever drafted, never sent. Never send, post, delete, buy or submit anything unless the user asked.
 - Never type passwords, codes or payment details: use ask_user to hand control back instead.

@@ -49,11 +49,15 @@ def web_search(query: str, site: str, browser: str) -> str:
 
 
 def draft_gmail(to: str, subject: str, body: str, browser: str) -> str:
-    """Gmail's own 'compose' link: opens a filled-in draft. Gmail saves it as a draft; nothing is sent."""
-    params = urllib.parse.urlencode({"view": "cm", "fs": "1", "to": to, "su": subject, "body": body},
+    """Gmail's own 'compose' link: opens a filled-in draft. Gmail saves it as a draft; nothing is sent.
+    A name without an address (e.g. "Ernie") is left out of To, so you can pick the right contact yourself."""
+    address = to if "@" in to else ""
+    params = urllib.parse.urlencode({"view": "cm", "fs": "1", "to": address, "su": subject, "body": body},
                                     quote_via=urllib.parse.quote)
     open_url("https://mail.google.com/mail/?" + params, browser)
-    return f"Opened a Gmail draft to {to} (not sent)."
+    if address:
+        return f"Opened a Gmail draft to {address} (not sent)."
+    return f"Opened a Gmail draft (not sent). Add {to}'s address in the To field: I don't know it."
 
 
 def run_applescript(name: str, params: dict) -> str:
