@@ -319,6 +319,10 @@ def check(cfg: Config) -> None:
              "System Settings → Privacy & Security → Accessibility → turn on Terminal; then run this with a normal app window in front")
     except Exception as exc:
         line(False, "Can read the front window's buttons", f"Run: .venv/bin/pip install -r requirements.txt  ({type(exc).__name__})")
+    from .tools import can_see_screen
+
+    line(can_see_screen(), "Can see the screen (screenshots, for web pages)",
+         "System Settings → Privacy & Security → Screen Recording → turn on Terminal, then restart Terminal")
     note = KILL.listen(cfg.kill_hotkey)
     line(not note, "Kill-switch hotkey can listen",
          "System Settings → Privacy & Security → Input Monitoring → turn on Terminal, then restart Terminal")

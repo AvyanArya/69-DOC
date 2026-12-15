@@ -141,27 +141,77 @@ def glide_to(x: float, y: float, seconds: float = 0.45) -> None:
     Quartz.CGAssociateMouseAndMouseCursorPosition(True)   # your own mouse keeps control afterwards
 
 
+def front_window_box() -> dict:
+    """The window in front right now: {"app", "x", "y", "w", "h"} in screen points (top-left origin), or {}.
+    Read fresh from the window list each time (the app's own idea of "frontmost" goes stale in a Terminal program)."""
+    try:
+        import Quartz
+
+        windows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly
+                                                    | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID)
+        for w in windows or []:                     # front to back
+            b = w.get("kCGWindowBounds") or {}
+            if w.get("kCGWindowLayer") == 0 and b.get("Width", 0) > 120 and b.get("Height", 0) > 90 \
+                    and w.get("kCGWindowAlpha", 1) > 0:
+                return {"app": str(w.get("kCGWindowOwnerName") or ""), "x": b.get("X", 0), "y": b.get("Y", 0),
+                        "w": b.get("Width", 0), "h": b.get("Height", 0)}
+    except Exception:
+        pass
+    return {}
+
+
 def point_at_front(seconds: float = 0.7) -> None:
     """Glide the pointer over the window she just opened or used, so you can see where she's working.
     (It only moves the pointer; nothing is clicked.)"""
+    box = front_window_box()
+    if box:
+        glide_to(box["x"] + box["w"] / 2, box["y"] + min(box["h"] * 0.35, 260), seconds)
+
+
+def can_see_screen() -> bool:
+    """Has Terminal been allowed to take screenshots (Privacy & Security → Screen Recording)?"""
     try:
         import Quartz
-        from AppKit import NSWorkspace
 
-        pid = NSWorkspace.sharedWorkspace().frontmostApplication().processIdentifier()
-        windows = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly
-                                                    | Quartz.kCGWindowListExcludeDesktopElements, Quartz.kCGNullWindowID)
-        for w in windows or []:
-            if w.get("kCGWindowOwnerPID") == pid and w.get("kCGWindowLayer") == 0:
-                b = w.get("kCGWindowBounds") or {}
-                x, y, width, height = b.get("X", 0), b.get("Y", 0), b.get("Width", 0), b.get("Height", 0)
-                if width > 200 and height > 150:
-                    glide_to(x + width / 2, y + min(height * 0.35, 260), seconds)
-                return
-    except Stopped:
-        raise
+        return bool(Quartz.CGPreflightScreenCaptureAccess())
     except Exception:
-        pass   # can't find the window: no harm, just don't point
+        return True    # older macOS: can't ask, so just try
+
+
+def screenshot() -> tuple[str, dict]:
+    """A picture of the front window (base64 JPEG, at most 1024 pixels wide) and where that window is on screen."""
+    import base64
+    import os
+    import tempfile
+
+    if not can_see_screen():
+        try:
+            import Quartz
+
+            Quartz.CGRequestScreenCaptureAccess()   # macOS shows its permission prompt
+        except Exception:
+            pass
+        raise ToolError("I'm not allowed to see the screen yet. In System Settings → Privacy & Security → Screen "
+                        "Recording, turn on Terminal, then restart Terminal.")
+    box = front_window_box()
+    if not box:
+        raise ToolError("Couldn't find a window in front to look at.")
+    path = os.path.join(tempfile.mkdtemp(prefix="freefall-see-"), "screen.jpg")
+    region = f"{int(box['x'])},{int(box['y'])},{int(box['w'])},{int(box['h'])}"
+    _run(["screencapture", "-x", "-t", "jpg", "-R", region, path], 15)
+    _run(["sips", "-Z", "1024", path], 15)                 # smaller picture: quicker for the model to read
+    with open(path, "rb") as f:
+        data = base64.b64encode(f.read()).decode()
+    os.remove(path)
+    os.rmdir(os.path.dirname(path))
+    return data, box
+
+
+def click_point(x: float, y: float, box: dict) -> str:
+    """Click a spot in the latest screenshot. x and y run from 0 to 1000 across it (0, 0 = top left)."""
+    sx = box["x"] + max(0.0, min(1000.0, x)) / 1000 * box["w"]
+    sy = box["y"] + max(0.0, min(1000.0, y)) / 1000 * box["h"]
+    return click_at(sx, sy)
 
 
 def click_at(x: float, y: float) -> str:
@@ -204,12 +254,7 @@ def wait(seconds: float) -> str:
 
 def _front_app() -> str:
     """The frontmost app's name, instantly (no AppleScript)."""
-    try:
-        from AppKit import NSWorkspace
-
-        return str(NSWorkspace.sharedWorkspace().frontmostApplication().localizedName() or "")
-    except Exception:
-        return ""
+    return front_window_box().get("app", "")
 
 
 def front_window() -> dict:

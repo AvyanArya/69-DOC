@@ -19,6 +19,8 @@ ACTIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...], str]] = {
     "run_applescript": (("script",), ("params",), "Run a script from the fixed library by name. params is an object."),
     "look":           ((), (), "Read the buttons, fields and links of the front window (you get a numbered list)."),
     "click_element":  (("id",), (), "Click an element from the latest list, by its number."),
+    "see":            ((), (), "Take a screenshot of the front window and look at it. Use it when the list from look doesn't have what you need (common on web pages)."),
+    "click_point":    (("x", "y", "label"), (), "Click a spot in the latest screenshot. x and y run from 0 to 1000 across the picture (0,0 = top left). label: what you're clicking, e.g. \"History link\"."),
     "type_into":      (("id", "text"), (), "Click a text field from the latest list, then type into it."),
     "scroll":         (("direction",), ("amount",), 'Scroll the front window. direction "up" or "down"; amount in lines (default 5).'),
     "hotkey":         (("keys",), (), 'Press a keyboard shortcut, e.g. "cmd+t", "cmd+l", "escape".'),
@@ -86,6 +88,13 @@ def parse(raw: str) -> dict:
             args["id"] = int(args["id"])
         except (TypeError, ValueError):
             raise InvalidReply(f"{action}.id must be an element number from the list.") from None
+    if action == "click_point":
+        try:
+            args["x"], args["y"] = float(args["x"]), float(args["y"])
+        except (TypeError, ValueError):
+            raise InvalidReply("click_point.x and .y must be numbers from 0 to 1000.") from None
+        if not (0 <= args["x"] <= 1000 and 0 <= args["y"] <= 1000):
+            raise InvalidReply("click_point.x and .y must be from 0 to 1000 (across the screenshot).")
     if action == "scroll" and args["direction"] not in ("up", "down"):
         raise InvalidReply('scroll.direction must be "up" or "down".')
     if action == "wait":

@@ -59,6 +59,9 @@ You already have Ollama and `uv` from Jarvis.
    Privacy & Security, then:
    - **Accessibility** → turn on **Terminal**. Needed for shortcuts, typing and moving windows.
    - **Input Monitoring** → turn on **Terminal**. Needed for the kill-switch hotkey.
+   - **Screen Recording** → turn on **Terminal**, then restart Terminal. Lets her see the window in front (a
+     screenshot), for web pages and apps whose buttons she can't read any other way. The screenshot stays on your
+     Mac: it goes only to the local model.
    - **Automation**: the first time Freefall uses Notes, Calendar, Chrome or System Events, macOS asks whether
      Terminal may control it. Click **OK**.
    - **Microphone**: the first time you hold right ⌥, macOS asks whether Terminal may use the microphone. Click **OK**.
@@ -104,6 +107,11 @@ grows a little; click it and the whole panel opens and she listens. It also open
 talk to her or she starts work. Hover over the open panel and a small ✕ appears in its top-right corner: click it to stop
 her talking and tuck her away. Escape stops everything and tucks her away at once. Other looks: `"orb_style": "glass"`
 or `"rings"` in the config.
+
+**How she works on screen:** like a person. For a page she knows the address of (your YouTube history, watch later,
+Google search history), she opens it directly. Otherwise she reads the window's buttons and links, and if what she
+needs isn't there she takes a screenshot of the window, finds it by sight, glides the pointer there and clicks, then
+checks again. She only finishes once what you asked for is actually on screen.
 
 **Type:** or type at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
 `quit` exits.

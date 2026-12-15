@@ -34,9 +34,17 @@ Talking and planning:
 - Only operate the Mac when the user asks you to, or agrees to your plan ("yes", "do it", "go ahead"). Then carry out
   the agreed plan using the conversation so far, and finish with done.
 
-How to work:
-- To work inside an app (click a button, fill a field), use look to get a numbered list of its elements, then
+How to work (like a person at the screen: look, move the pointer, click, check):
+- Fastest first: if you know the exact address of the page the user wants, open it directly with open_url, e.g.
+  YouTube history https://www.youtube.com/feed/history, YouTube watch later https://www.youtube.com/playlist?list=WL,
+  YouTube subscriptions https://www.youtube.com/feed/subscriptions, liked videos https://www.youtube.com/playlist?list=LL,
+  Google search history https://myactivity.google.com/myactivity, Gmail sent mail https://mail.google.com/mail/u/0/#sent.
+- To work inside an app or page (click a button, fill a field), use look to get a numbered list of its elements, then
   click_element or type_into by number. After each one you get the updated list.
+- If what you need isn't in that list (common on web pages), use see: you get a screenshot of the window. Then
+  click_point at the spot, with x and y from 0 to 1000 across the screenshot. Then see again to check it worked.
+- Only finish when what the user asked for is actually on screen: opening the site is not enough if they asked for
+  a page inside it.
 - Prefer the most direct action: web_search for searching, open_url for a known site, draft_gmail for emails,
   the AppleScript library for Notes, Reminders, Calendar, music and window positions. Most tasks need 1 to 3 actions.
 - open_url, web_search and draft_gmail open the browser themselves: never open_app the browser first.
@@ -45,6 +53,7 @@ How to work:
 - Set "last": true on the action that completes the task, so you don't need an extra "done" step.
   Examples:
   "go to bbc.co.uk" -> {{"thought": "open the site", "action": "open_url", "args": {{"url": "bbc.co.uk"}}, "last": true}}
+  "open my YouTube history" -> {{"thought": "history page", "action": "open_url", "args": {{"url": "https://www.youtube.com/feed/history"}}, "last": true}}
   "search YouTube for cats" -> {{"thought": "search", "action": "web_search", "args": {{"query": "cats", "site": "youtube"}}, "last": true}}
   "email Sam saying hi" (address unknown) -> {{"thought": "draft it", "action": "draft_gmail", "args": {{"to": "Sam", "subject": "Hi", "body": "Hi Sam,"}}, "last": true}}
 - After each action you're told the result and what's in front of the screen. If something failed, try another way.
@@ -75,6 +84,8 @@ class Freefall:
         self.awaiting_answer = False    # she just asked you a question
         self.event = event or (lambda **kw: None)   # the on-screen step panel
         self.elements: dict[int, ax.Element] = {}   # the latest list of on-screen elements, by number
+        self.shot: dict = {}            # where the window in the latest screenshot is on screen
+        self.image = ""                 # a screenshot waiting to be shown to the model (base64)
 
     # ------------------------------------------------------------------ one task
     def run(self, task: str) -> str:
@@ -143,7 +154,8 @@ class Freefall:
             try:
                 KILL.check()
                 self.event(status="Thinking")
-                reply, secs = self.brain.decide(messages)
+                image, self.image = self.image, ""
+                reply, secs = self.brain.decide(messages, [image] if image else None)
             except BrainError as exc:
                 return str(exc)
             except Stopped:
@@ -193,7 +205,7 @@ class Freefall:
             if not self.dry_run:
                 time.sleep(0.4 if action in ("open_app", "open_url", "web_search", "draft_gmail") else 0.15)
             # read the window's controls only when working inside an app (reading a big web page takes time)
-            full = action in ("look", "click_element", "type_into", "scroll") or (not ok and action in ("hotkey", "type_text"))
+            full = action in ("look", "click_element", "type_into", "scroll", "click_point") or (not ok and action in ("hotkey", "type_text"))
             screen = self._look(full=full)
             check = self._verify(action, args) if ok and not self.dry_run else ""
             ok = ok and not check
@@ -227,6 +239,13 @@ class Freefall:
         """Phase 2 actions use the latest element list; everything else is a direct tool."""
         if action == "look":
             return "Read the window."
+        if action == "see":
+            self.image, self.shot = tools.screenshot()
+            return "Here is a screenshot of the window (attached). Use click_point with x, y from 0 to 1000 across it."
+        if action == "click_point":
+            if not self.shot:
+                raise tools.ToolError("Use see first, so there's a screenshot to point at.")
+            return f'{tools.click_point(args["x"], args["y"], self.shot)} ({args["label"]})'
         if action in ("click_element", "type_into"):
             if target is None:
                 raise tools.ToolError(f"There's no element {args.get('id')} in the latest list. Use look first.")
@@ -274,7 +293,7 @@ class Freefall:
         return f"(Check: expected {expected} in front, but it's {front or 'something else'}.)"
 
 
-TRANSCRIPT_LIMIT = 9000   # characters (about 2,500 words of model input) before the conversation is condensed
+TRANSCRIPT_LIMIT = 7000   # characters (about 2,500 words of model input) before the conversation is condensed
 
 ONE_STEP = {"open_url", "web_search", "draft_gmail", "run_applescript", "open_app"}
 
@@ -315,8 +334,17 @@ def _ordinal(n: int) -> str:
 
 def _one_step(task: str, action: str) -> bool:
     """A simple request ("search YouTube for X", "make a note called Y") is done once its one action works, so
-    don't spend another round trip asking the model. Anything with "and", "then" etc. goes back to the model."""
-    return action in ONE_STEP and not re.search(r"\b(and|then|after|also|plus|before|click|type|fill|scroll|reply|tell me|read)\b|[,;]", task.lower())
+    don't spend another round trip asking the model. Anything with "and", "then" etc. goes back to the model.
+    Opening an app or site only counts as finishing for a short "open X" / "go to X": "open my history on YouTube"
+    needs a page inside the site, so the model checks the screen and carries on."""
+    t = task.lower()
+    if action not in ONE_STEP or re.search(r"\b(and|then|after|also|plus|before|click|type|fill|scroll|reply|tell me|read)\b|[,;]", t):
+        return False
+    if action in ("open_url", "open_app"):
+        rest = re.sub(r"\b(please|can you|could you|open|go to|launch|start|show me|take me to|bring up|the|up)\b", " ", t)
+        words = rest.split()
+        return len(words) <= 2 and "my" not in words      # "open youtube", "open google chrome"; not "open my history"
+    return True
 
 
 def _say_step(action: str, args: dict, target, browser: str) -> str:
@@ -331,6 +359,8 @@ def _say_step(action: str, args: dict, target, browser: str) -> str:
         "hotkey": lambda: f"Pressing {args.get('keys')}",
         "type_text": lambda: f"Typing “{str(args.get('text', ''))[:30]}”",
         "look": lambda: "Reading the window",
+        "see": lambda: "Looking at the screen",
+        "click_point": lambda: f"Clicking {str(args.get('label', ''))[:30]}",
         "click_element": lambda: f"Clicking {label}",
         "type_into": lambda: f"Typing into {label}",
         "scroll": lambda: f"Scrolling {args.get('direction')}",

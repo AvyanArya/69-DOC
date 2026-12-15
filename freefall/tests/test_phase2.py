@@ -186,3 +186,40 @@ def test_each_message_continues_the_last_so_the_model_reuses_its_work(tmp_path):
     ff.run("and another thing")
     first, second = seen
     assert second[:len(first)] == first        # the second request starts with everything the first one sent
+
+
+def test_opening_a_site_only_finishes_a_plain_open_request():
+    from freefall.agent import _one_step
+
+    assert _one_step("open youtube", "open_url")
+    assert _one_step("go to bbc.co.uk", "open_url")
+    assert _one_step("open google chrome", "open_app")
+    assert not _one_step("open my search history on YouTube", "open_url")
+    assert not _one_step("open my history", "open_url")
+    assert _one_step("search youtube for cats", "web_search")
+
+
+def test_click_point_is_checked_and_asks_before_consequential_clicks():
+    import json
+
+    import pytest
+
+    from freefall import actions, safety
+
+    ok = actions.parse(json.dumps({"thought": "", "action": "click_point", "args": {"x": "120", "y": 360, "label": "History"}}))
+    assert ok["args"]["x"] == 120.0
+    with pytest.raises(actions.InvalidReply):
+        actions.parse(json.dumps({"thought": "", "action": "click_point", "args": {"x": 1500, "y": 10, "label": "x"}}))
+    assert safety.check("click_point", {"x": 1, "y": 1, "label": "History"}, "open my history").allow
+    send = safety.check("click_point", {"x": 1, "y": 1, "label": "Send button"}, "email sam")
+    assert send.allow and send.confirm
+
+
+def test_screenshot_clicks_land_inside_the_window(monkeypatch):
+    from freefall import tools
+
+    clicked = []
+    monkeypatch.setattr(tools, "click_at", lambda x, y: clicked.append((x, y)) or "ok")
+    box = {"x": 100, "y": 50, "w": 1280, "h": 800}
+    tools.click_point(72, 360, box)            # where the model said "History" was in a test screenshot
+    assert clicked == [(100 + 0.072 * 1280, 50 + 0.36 * 800)]

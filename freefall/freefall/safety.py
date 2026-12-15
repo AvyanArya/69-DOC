@@ -108,6 +108,8 @@ def check(action: str, args: dict, task: str, target=None) -> Verdict:
             return Verdict(False, reason="That's a password field. Please type it yourself.")
         if action == "click_element" and CONSEQUENTIAL_BUTTON.search(target.label):
             return Verdict(True, confirm=True, reason=f'Clicking "{target.label}"')
+    if action == "click_point" and CONSEQUENTIAL_BUTTON.search(str(args.get("label", ""))):
+        return Verdict(True, confirm=True, reason=f'Clicking "{args.get("label")}"')
     if action == "type_into":
         text = str(args.get("text", ""))
         if looks_like_card(text) or SECRET_WORDS.search(text) or SECRET_WORDS.search(task):
