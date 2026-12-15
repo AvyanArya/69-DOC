@@ -306,6 +306,12 @@ def _run_panel() -> None:
     # ---- full panel while she's busy; a small orb in the corner when she's idle
     MINI = 56
     box_mini = orb_mini = NSMakeRect(W - MINI - 2, H - MINI - 2, MINI, MINI)
+    BIG = 76                                          # the small orb while the pointer is over it
+    box_big = NSMakeRect(W - BIG - 2, H - BIG - 2, BIG, BIG)
+
+    def on_screen(r):
+        o = full_rect.origin
+        return NSMakeRect(o.x + r.origin.x, o.y + r.origin.y, r.size.width, r.size.height)
 
     def fitted():
         """The open box fits what's in it: just her and her status, or taller with the steps listed below."""
@@ -340,8 +346,8 @@ def _run_panel() -> None:
             return 1 + (c1 + 1) * (x - 1) ** 3 + c1 * (x - 1) ** 2
         return 4 * x ** 3 if x < 0.5 else 1 - (-2 * x + 2) ** 3 / 2      # ease in and out
 
-    def glide(dst, dur: float, spring: bool = False) -> None:
-        anim.update(src=now_frames(), dst=dst, start=_time.time(), dur=dur, spring=spring)
+    def glide(dst, dur: float, spring: bool = False, kind: str = "") -> None:
+        anim.update(src=now_frames(), dst=dst, start=_time.time(), dur=dur, spring=spring, kind=kind)
         if anim["timer"] is None:
             anim["timer"] = NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 60, glider, "step:", None, True)
 
@@ -381,13 +387,15 @@ def _run_panel() -> None:
 
     _f = fitted()                                   # start out already hugging her
     blur.setFrame_(_f["box"]); orb_view.setFrame_(_f["orb"]); title.setFrame_(_f["title"]); body.setFrame_(_f["body"])
-    mode = {"mini": False, "idle_since": _time.time(), "frame": 0, "dismissed": False}
+    mode = {"mini": False, "idle_since": _time.time(), "frame": 0, "dismissed": False, "big": False}
 
     def set_mini(mini: bool) -> None:
         """Shrink the whole box into a small orb in the corner, or open it back out, smoothly."""
         if mode["mini"] == mini:
             return
         mode["mini"] = mini
+        mode["big"] = False
+        clicker.setFrame_display_(on_screen(box_mini), False)
         glide(goal(mini), 0.55 if mini else 0.65, spring=not mini)
         if mini:
             clicker.orderFrontRegardless()
@@ -402,7 +410,7 @@ def _run_panel() -> None:
         if idle and not mode["mini"] and now - mode["idle_since"] > 4:
             set_mini(True)                              # shrink to the corner a few seconds after finishing
         lively = orb.target in ("listening", "speaking")
-        if mode["frame"] % (6 if idle and mode["mini"] else 1 if lively else 2):
+        if mode["frame"] % (6 if idle and mode["mini"] and not mode["big"] else 1 if lively else 2):
             return      # 24 frames a second while she listens or talks, 12 while busy, 4 when idle and small
         orb.update(min(0.15, now - last[0]))
         last[0] = now
@@ -487,8 +495,21 @@ def _run_panel() -> None:
     closer.setContentView_(CloseButton.alloc().initWithFrame_(NSMakeRect(0, 0, XS, XS)))
     shown_x = [False]
 
+    def inside(r) -> bool:
+        m, r = NSEvent.mouseLocation(), on_screen(r)
+        return r.origin.x <= m.x <= r.origin.x + r.size.width and r.origin.y <= m.y <= r.origin.y + r.size.height
+
     def hover() -> None:
-        """Show the X while the pointer is over the open panel; hide it otherwise."""
+        """In the corner: the small orb grows a little while the pointer is over it (click it to open her).
+        Open: show the X while the pointer is over the panel; hide it otherwise."""
+        if mode["mini"] and (anim["timer"] is None or anim.get("kind") == "hover"):
+            over = inside(box_big if mode["big"] else box_mini)
+            if over != mode["big"]:
+                mode["big"] = over
+                r = box_big if over else box_mini
+                glide(dict(goal(True), box=r, orb=r, radius=r.size.width / 2), 0.32 if over else 0.25,
+                      spring=over, kind="hover")
+                clicker.setFrame_display_(on_screen(r), False)   # the bigger orb is clickable all over
         over = False
         if not mode["mini"] and anim["timer"] is None:
             m, origin, box = NSEvent.mouseLocation(), panel.frame().origin, blur.frame()

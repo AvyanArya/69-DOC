@@ -99,7 +99,8 @@ violet to cyan when idle, sky blue when listening, pink through violet to teal w
 working, and pink to gold when speaking. While you talk it swells and ripples with the loudness of your voice, and while
 she talks it moves with hers.
 
-A few seconds after she finishes, the box shrinks smoothly into a small orb in the corner, and opens back out when you
+A few seconds after she finishes, the box shrinks smoothly into a small orb in the corner. Hover over that orb and it
+grows a little; click it and the whole panel opens and she listens. It also opens back out when you
 talk to her or she starts work. Hover over the open panel and a small ✕ appears in its top-right corner: click it to stop
 her talking and tuck her away. Escape stops everything and tucks her away at once. Other looks: `"orb_style": "glass"`
 or `"rings"` in the config.
