@@ -21,7 +21,7 @@ import threading
 class Overlay:
     """Starts the panel process and sends it messages. If anything goes wrong it quietly does nothing."""
 
-    def __init__(self, style: str = "glass") -> None:
+    def __init__(self, style: str = "iridescent") -> None:
         self.proc = None
         try:
             self.proc = subprocess.Popen([sys.executable, "-m", "freefall.overlay", style], stdin=subprocess.PIPE,
@@ -53,13 +53,13 @@ def _run_panel() -> None:
     import time as _time
 
     from AppKit import (NSApplication, NSApplicationActivationPolicyAccessory, NSBackingStoreBuffered, NSBezierPath,
-                        NSColor, NSColorSpace, NSFont, NSGradient, NSGraphicsContext, NSMakePoint, NSMakeRect, NSPanel, NSScreen, NSStatusWindowLevel,
+                        NSColor, NSColorSpace, NSCompositingOperationPlusLighter, NSFont, NSGradient, NSGraphicsContext, NSMakePoint, NSMakeRect, NSPanel, NSScreen, NSStatusWindowLevel,
                         NSTextField, NSTimer, NSView, NSVisualEffectView, NSWindowCollectionBehaviorCanJoinAllSpaces,
                         NSWindowCollectionBehaviorFullScreenAuxiliary, NSWindowCollectionBehaviorStationary,
                         NSWindowStyleMaskBorderless, NSWindowStyleMaskNonactivatingPanel)
     from PyObjCTools import AppHelper
 
-    from .orb import Orb, clouds, hsv, state_for
+    from .orb import Orb, RingSphere, clouds, hsv, state_for
 
     app = NSApplication.sharedApplication()
     app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)   # no Dock icon
@@ -91,14 +91,16 @@ def _run_panel() -> None:
     blur.layer().setMasksToBounds_(True)
     panel.setContentView_(blur)
 
-    style = sys.argv[1] if len(sys.argv) > 1 else "glass"
-    orb = Orb(style)
+    style = sys.argv[1] if len(sys.argv) > 1 else "iridescent"
+    orb = RingSphere() if style == "iridescent" else Orb(style)
 
     class OrbView(NSView):
         """Draws the orb: rings behind, the shaded sphere, rings in front, with a soft glow."""
 
         def drawRect_(self, rect):
-            if orb.style == "glass":
+            if style == "iridescent":
+                return draw_iridescent(self)
+            if style == "glass":
                 return draw_glass(self)
             size = self.bounds().size.width            # works at any size: full panel or the mini orb
             cx, cy = size / 2, size / 2
@@ -133,6 +135,35 @@ def _run_panel() -> None:
                                                 color(hsv(h, sat, 0.28), 1)]) \
                 .drawInBezierPath_relativeCenterPosition_(sphere, NSMakePoint(-0.35, 0.4))   # lit from the top left
             draw(True)
+
+    def draw_iridescent(self):
+        """A sphere of glowing rings. Drawn twice, a soft wide glow then a thin bright core, with additive blending
+        so light builds up where rings cross, like light rather than paint."""
+        size = self.bounds().size.width
+        cx = cy = size / 2
+        R = size * 0.36
+        small = size < 100
+        ctx = NSGraphicsContext.currentContext()
+        ctx.saveGraphicsState()
+        ctx.setCompositingOperation_(NSCompositingOperationPlusLighter)
+        runs = orb.runs(n=16 if small else 26, steps=36 if small else 56)
+        # pieces with (nearly) the same colour and brightness share one path: far fewer draw calls
+        groups: dict = {}
+        for pts, colour, alpha in runs:
+            key = (round(colour[0], 1), round(colour[1], 1), round(colour[2], 1), round(alpha * 8) / 8)
+            path = groups.get(key)
+            if path is None:
+                path = groups[key] = NSBezierPath.bezierPath()
+            path.moveToPoint_(NSMakePoint(cx + pts[0][0] * R, cy + pts[0][1] * R))
+            for x, y in pts[1:]:
+                path.lineToPoint_(NSMakePoint(cx + x * R, cy + y * R))
+        for width, gain in ((size / 28, 0.13), (max(0.8, size / 140), 0.95)):
+            for (r, g, b, alpha), path in groups.items():
+                color((r, g, b), min(1.0, alpha * gain)).set()
+                path.setLineWidth_(width)
+                path.setLineCapStyle_(1)    # round
+                path.stroke()
+        ctx.restoreGraphicsState()
 
     def draw_glass(self):
         """A glassy sphere with soft clouds of light drifting inside it."""
@@ -207,8 +238,8 @@ def _run_panel() -> None:
         idle = orb.target == "idle"
         if idle and not mode["mini"] and now - mode["idle_since"] > 4:
             set_mini(True)                              # shrink to the corner a few seconds after finishing
-        if idle and mode["mini"] and mode["frame"] % 3:
-            return                                      # idle and small: 10 frames a second is plenty
+        if mode["frame"] % (4 if idle and mode["mini"] else 1):
+            return                                      # idle and small: 6 frames a second is plenty
         orb.update(min(0.15, now - last[0]))
         last[0] = now
         orb_view.setNeedsDisplay_(True)
@@ -269,7 +300,7 @@ def _run_panel() -> None:
             tick()
 
     ticker = Ticker.alloc().init()
-    NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 30, ticker, "tick:", None, True)
+    NSTimer.scheduledTimerWithTimeInterval_target_selector_userInfo_repeats_(1 / 24, ticker, "tick:", None, True)
     threading.Thread(target=reader, daemon=True).start()
     panel.orderFrontRegardless()
     AppHelper.runEventLoop(main=lambda argv: app.run(), installInterrupt=True)

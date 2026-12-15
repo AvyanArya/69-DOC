@@ -112,6 +112,91 @@ def clouds(orb: "Orb") -> list[tuple[float, float, float, float, float]]:
     return out
 
 
+# ---------------------------------------------------------------- the "iridescent" style: a sphere made of glowing rings
+
+# How each state moves the ring sphere: wave height, wave speed, brightness, how much the colours cycle,
+# a pulse (speaking), and a colour tint (0 = violet/lilac, 1 = cool blue-white, -1 = warmer).
+IRIDESCENT = {
+    "idle":      dict(wave=0.6, speed=0.6, bright=0.75, cycle=0.0, pulse=0.00, tint=0.0),
+    "listening": dict(wave=0.3, speed=0.8, bright=1.00, cycle=0.0, pulse=0.03, tint=0.8),
+    "thinking":  dict(wave=1.8, speed=2.2, bright=1.00, cycle=1.0, pulse=0.02, tint=0.0),
+    "working":   dict(wave=1.0, speed=1.4, bright=0.95, cycle=0.0, pulse=0.00, tint=0.5),
+    "speaking":  dict(wave=0.9, speed=1.2, bright=1.10, cycle=0.0, pulse=0.07, tint=-0.4),
+}
+VIOLET, LILAC, ICE, AMBER = (0.42, 0.12, 1.0), (0.72, 0.70, 1.0), (0.80, 0.92, 1.0), (1.0, 0.45, 0.08)
+
+
+def _mix(a, b, k):
+    return tuple(x + (y - x) * k for x, y in zip(a, b))
+
+
+def _smooth(lo, hi, x):
+    k = max(0.0, min(1.0, (x - lo) / (hi - lo)))
+    return k * k * (3 - 2 * k)
+
+
+class RingSphere:
+    """Eases between the IRIDESCENT settings, like Orb does for the other styles."""
+
+    def __init__(self) -> None:
+        self.p = dict(IRIDESCENT["idle"])
+        self.target = "idle"
+        self.t = 0.0
+        self.travel = 0.0   # how far the waves have travelled (speed changes don't make them jump)
+
+    def set_state(self, name: str) -> None:
+        self.target = name if name in IRIDESCENT else "idle"
+
+    def update(self, dt: float) -> None:
+        self.t += dt
+        goal, k = IRIDESCENT[self.target], 1 - math.exp(-dt / 0.35)
+        for key in self.p:
+            self.p[key] += (goal[key] - self.p[key]) * k
+        self.travel += dt * self.p["speed"]
+
+    def runs(self, n: int = 26, steps: int = 56, bins: int = 4):
+        """The rings as runs of points that share a colour: [(points, (r, g, b), alpha)], points in sphere units
+        (radius 1, centre 0,0, y up). Each ring is a flattened circle (we look from slightly above), its height
+        set by its latitude, with a wave running round it. Colour shifts violet → lilac along the stack, with a
+        warm amber edge on one side; the back of each ring is dimmer."""
+        p, t, w = self.p, self.t, self.travel
+        tilt = math.radians(10)
+        pulse = 1 + p["pulse"] * math.sin(t * 9.0) * (0.6 + 0.4 * math.sin(t * 2.3))
+        out = []
+        for i in range(n):
+            f = (i + 0.5) / n
+            lat = (f - 0.5) * math.pi
+            radius, height = math.cos(lat) * pulse, 0.92 * math.sin(lat) * pulse
+            phase = 0.5 + 0.5 * math.sin(f * 31 - w * 1.2 + p["cycle"] * t * 1.5)
+            base = _mix(VIOLET, LILAC, phase)
+            if p["tint"] > 0:
+                base = _mix(base, ICE, p["tint"] * 0.7)
+            glow = 0.55 + 0.45 * math.sin(f * 9 - w)   # rings brighten and fade in a slow travelling band
+            run, run_key = [], None
+            for s in range(steps + 1):
+                u = 2 * math.pi * s / steps
+                wave = 0.045 * p["wave"] * math.sin(3 * u + lat * 5 - w * 1.4)
+                x = math.cos(u) * radius * (1 + wave)
+                y = height + 0.23 * math.sin(u) * radius * (1 + wave) + 0.6 * wave * radius
+                x, y = x * math.cos(tilt) - y * math.sin(tilt), x * math.sin(tilt) + y * math.cos(tilt)
+                back = math.sin(u) > 0                       # the far side of the ring
+                warm = _smooth(0.25, 0.95, math.cos(u)) * (0.9 + 0.3 * min(0.0, p["tint"]) * -1)
+                key = (back, min(bins - 1, int(warm * bins)))
+                if key != run_key and run:
+                    out.append(self._finish(run, run_key, base, glow, bins))
+                    run = [run[-1]]                          # keep runs joined up
+                run_key = key
+                run.append((x, y))
+            out.append(self._finish(run, run_key, base, glow, bins))
+        return out
+
+    def _finish(self, pts, key, base, glow, bins):
+        back, warm_bin = key
+        colour = _mix(base, AMBER, (warm_bin + 0.5) / bins * 0.85)
+        alpha = glow * self.p["bright"] * (0.35 if back else 1.0)
+        return pts, colour, max(0.0, min(1.0, alpha))
+
+
 def hsv(h: float, s: float, v: float) -> tuple[float, float, float]:
     import colorsys
 
