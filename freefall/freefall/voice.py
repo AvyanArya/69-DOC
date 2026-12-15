@@ -332,6 +332,7 @@ class Ears:
                  on_level: Callable[[float], None] | None = None) -> None:
         self.on_text, self.model, self.key_name, self.on_start = on_text, model, key, on_start
         self.on_level = on_level      # told how loud you are while recording (so her orb can move with your voice)
+        self.on_state: Callable[[str], None] | None = None   # told when you've finished speaking, or nothing was heard
         self._level_at = 0.0
         self._frames: list = []
         self._stream = None
@@ -392,51 +393,74 @@ class Ears:
         except Exception:
             pass
 
-    def listen_once(self, wait_for_speech: float = 6.0, end_silence: float = 1.1, longest: float = 30.0) -> str:
+    def listen_once(self, wait_for_speech: float = 6.0, end_silence: float = 0.9, longest: float = 20.0) -> str:
         """Hands-free: listen for one answer without holding the key. Waits up to wait_for_speech seconds for you
-        to start, and stops after end_silence seconds of quiet. Returns the words, or '' if you didn't answer."""
+        to start, and stops once you've been quiet for end_silence seconds. "Quiet" is judged against the room's own
+        background noise and how loud you were, so a fan or music doesn't keep it listening.
+        Returns the words, or '' if you didn't answer."""
         import numpy as np
         import sounddevice as sd
 
+        from .killswitch import KILL
+
         chime("Tink")
+        presses = KILL.presses      # only a NEW press of Escape stops this (an old one from before doesn't)
         block = int(RATE * 0.05)
-        frames, noise, started, quiet, waited, total = [], None, False, 0.0, 0.0, 0.0
+        frames, pre = [], []
+        floor, peak, started, quiet, waited, total = None, 0.0, False, 0.0, 0.0, 0.0
         with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=block) as stream:
             while total < longest:
-                if self._held:          # you pressed the talk key instead: that recording takes over
-                    return ""
-                from .killswitch import KILL
-
-                if KILL.pressed:        # Escape: stop listening too
+                if self._held or KILL.presses != presses:   # the talk key took over, or Escape
+                    self._said("nothing")
                     return ""
                 data, _ = stream.read(block)
                 level = float(np.sqrt(np.mean(data ** 2)))
                 self._report(data)
                 total += 0.05
-                noise = level if noise is None else min(noise * 1.02 + 1e-5, level) if not started else noise
-                loud = level > max(0.01, (noise or 0) * 3)
-                if loud:
-                    started, quiet = True, 0.0
-                elif started:
+                # the room's background: the quietest recent level, creeping up slowly if the room gets louder
+                floor = level if floor is None or level < floor else floor + (level - floor) * 0.01
+                if not started:
+                    pre = (pre + [data.copy()])[-10:]       # the last half second, so your first word isn't cut
+                    # (the first moments are skipped: that's the chime)
+                    if total > 0.4 and level > max(0.012, floor * 3):
+                        started, frames, peak = True, list(pre), level
+                    else:
+                        waited += 0.05
+                        if waited >= wait_for_speech:
+                            chime("Pop")
+                            self._said("nothing")
+                            return ""
+                    continue
+                frames.append(data.copy())
+                peak = max(peak, level)
+                if level < max(0.008, floor * 2.5, peak * 0.1):
                     quiet += 0.05
-                else:
-                    waited += 0.05
-                if started:
-                    frames.append(data.copy())
                     if quiet >= end_silence:
                         break
-                elif waited >= wait_for_speech:
-                    chime("Pop")
-                    return ""
+                else:
+                    quiet = 0.0
         chime("Pop")
         if not frames:
+            self._said("nothing")
             return ""
+        self._said("thinking")      # stop showing "Listening" straight away, while the words are worked out
         import mlx_whisper
 
         audio = np.concatenate(frames)[:, 0]
         text = mlx_whisper.transcribe(audio, path_or_hf_repo=self.model, language="en",
                                       condition_on_previous_text=False)["text"].strip()
-        return "" if text.strip(" .!?").lower() in ("", "you", "thank you", "thanks for watching") else text
+        if text.strip(" .!?").lower() in ("", "you", "thank you", "thanks for watching"):
+            self._said("nothing")
+            return ""
+        return text
+
+    def _said(self, what: str) -> None:
+        """Tell the panel: "thinking" (you've finished, working out your words) or "nothing" (nothing was heard)."""
+        if self.on_state is not None:
+            try:
+                self.on_state(what)
+            except Exception:
+                pass
 
     def _finish(self) -> None:
         import numpy as np
@@ -451,16 +475,21 @@ class Ears:
             frames, self._frames = self._frames, []
         chime("Pop")
         if not frames:
+            self._said("nothing")
             return
         audio = np.concatenate(frames)[:, 0]
         if len(audio) < RATE * 0.4 or float(np.sqrt(np.mean(audio ** 2))) < 0.003:
+            self._said("nothing")
             return  # a tap, or silence
+        self._said("thinking")
         import mlx_whisper
 
         text = mlx_whisper.transcribe(audio, path_or_hf_repo=self.model, language="en",
                                       condition_on_previous_text=False)["text"].strip()
         if text and not text.strip(" .!?").lower() in ("", "you", "thank you", "thanks for watching"):
             self.on_text(text)
+        else:
+            self._said("nothing")
 
 
 class Wake:

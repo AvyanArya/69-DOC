@@ -45,7 +45,8 @@ def main(argv: list[str] | None = None) -> None:
         from . import tools
         from .overlay import Overlay
 
-        panel = Overlay(cfg.orb_style, on_click=lambda: open_and_listen(""))   # clicking the small orb
+        panel = Overlay(cfg.orb_style, on_click=lambda: open_and_listen(""),   # clicking the small orb
+                        on_close=lambda: mouth.stop() if mouth else None)      # its X: stop talking, tuck away
         tools.on_click = lambda x, y: panel.send(ring=[x, y])
         tools.on_move = lambda x, y: panel.send(cursor=[x, y])
 
@@ -65,6 +66,7 @@ def main(argv: list[str] | None = None) -> None:
             mouth = Mouth(cfg)
             mouth.on_level = lambda rms: show(level=round(rms, 4))   # her orb moves with her voice
             KILL.on_press.append(mouth.stop)
+            KILL.on_press.append(lambda: show(status="Stopped", clear=True))   # the panel reacts at once
             def listening() -> None:
                 mouth.stop()
                 if busy.is_set():   # talking over her while she works stops what she's doing
@@ -73,6 +75,8 @@ def main(argv: list[str] | None = None) -> None:
 
             ears = Ears(lambda text: inbox.put(("spoken", text)), cfg.speech_model, cfg.talk_key, on_start=listening,
                         on_level=lambda rms: show(level=round(rms, 4)))
+            # as soon as you stop talking she shows "Thinking"; if nothing was heard, back to "Ready"
+            ears.on_state = lambda what: show(status="Thinking" if what == "thinking" else "Ready")
         except Exception as exc:
             voice_note = f"Voice is off ({type(exc).__name__}: {exc}). Run: .venv/bin/pip install -r requirements.txt"
 
@@ -145,8 +149,6 @@ def main(argv: list[str] | None = None) -> None:
                 if heard:
                     print(f"\n🎙  {heard}")
                     inbox.put(("spoken", heard))
-                else:
-                    show(status="Ready")
             finally:
                 hands_free.clear()
 
@@ -232,6 +234,11 @@ def main(argv: list[str] | None = None) -> None:
             result = "Stopped."
         busy.clear()
         print("→ " + result + "\n")
+        if KILL.pressed:                    # Escape: just stop, quietly, and tuck back into the corner
+            show(status="Stopped")
+            if kind == "spoken":
+                print("freefall> ", end="", flush=True)
+            continue
         spoken = re.sub(r"https?://\S+", "the page", result)
         if ff.awaiting_answer and ears:
             # she asked you something: say it, then listen for your answer without the key
@@ -240,8 +247,9 @@ def main(argv: list[str] | None = None) -> None:
             if answer:
                 inbox.put(("spoken", answer))
         else:
-            say(spoken)
-        show(status="Ready")
+            say(spoken)                     # shows "Speaking", then "Ready" once she's actually finished
+        if not mouth:
+            show(status="Ready")
         if kind == "spoken":
             print("freefall> ", end="", flush=True)
 

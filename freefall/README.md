@@ -90,12 +90,19 @@ need, suggest a plan, and when you say "yes, put it in my calendar" she does it.
 listens for your answer automatically after she finishes speaking (a tink tells you she's listening), so you don't
 need to hold ⌥ to reply. Say "start over" to begin a new conversation.
 
-**Watch her work:** when she's busy, a panel in the top-right corner shows her orb and each step as it happens
-(✓ done, ✗ failed). The orb is a sphere of glowing rings, violet and lilac with a warm amber edge, each ring
-gently undulating. It changes with what she's doing: slow and soft when idle; the rings draw in and turn cool
-blue-white when listening; strong, fast waves with colours cycling when thinking; steady when working; pulsing
-outward when speaking. A few seconds after she finishes, the whole box shrinks smoothly into a small orb in the corner,
-and springs back open when you talk to her or she starts work. Other looks: `"orb_style": "glass"` or `"rings"` in the config.
+**Watch her work:** when she's busy, a glass panel in the top-right corner shows her orb and each step as it happens
+(✓ done, ✗ failed). On macOS 26 and later the panel is Apple's Liquid Glass; on older versions it's frosted glass
+with a sheen and a soft shadow. The box fits what's in it: just her and her status, growing as steps are added.
+
+The orb is a 3D sphere of glowing rings that slowly turns and tilts like a gyroscope. Each mood has its own colours:
+violet to cyan when idle, sky blue when listening, pink through violet to teal when thinking, teal to green when
+working, and pink to gold when speaking. While you talk it swells and ripples with the loudness of your voice, and while
+she talks it moves with hers.
+
+A few seconds after she finishes, the box shrinks smoothly into a small orb in the corner, and opens back out when you
+talk to her or she starts work. Hover over the open panel and a small ✕ appears in its top-right corner: click it to stop
+her talking and tuck her away. Escape stops everything and tucks her away at once. Other looks: `"orb_style": "glass"`
+or `"rings"` in the config.
 
 **Type:** or type at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
 `quit` exits.

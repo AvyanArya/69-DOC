@@ -18,8 +18,10 @@ class KillSwitch:
         self._flag = threading.Event()
         self._listener = None
         self.on_press: list = []   # also stop these (e.g. her speaking)
+        self.presses = 0           # how many times it's been pressed: lets a listener ask "pressed since I started?"
 
     def press(self) -> None:
+        self.presses += 1
         self._flag.set()
         for fn in self.on_press:
             try:

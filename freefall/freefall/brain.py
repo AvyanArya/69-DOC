@@ -27,8 +27,8 @@ class BrainError(RuntimeError):
 class Brain:
     def __init__(self, cfg):
         self.cfg = cfg
-        self.last_raw = ""
-        self.last_stats: dict = {}     # the latest reply exactly as the model wrote it (sent back verbatim, so Ollama can reuse its work)
+        self.last_raw = ""     # the latest reply exactly as the model wrote it (sent back verbatim, so Ollama can reuse its work)
+        self.last_stats: dict = {}     # Ollama's timings for the latest reply
 
     def _chat(self, messages: list[dict], images: list[str] | None = None) -> str:
         if images:  # phase 3: base64 screenshots go on the last message
@@ -40,23 +40,50 @@ class Brain:
         }
         req = urllib.request.Request(self.cfg.ollama_url + "/api/chat", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
+        # The request runs in the background and this waits for it in short steps, so Escape stops her at once,
+        # even while the model is still reading (before it has written a single word).
+        import queue
+        import threading
+
+        lines: queue.Queue = queue.Queue()
+        box: dict = {"finished": False}
+
+        def fetch() -> None:
+            try:
+                with urllib.request.urlopen(req, timeout=STEP_LIMIT) as resp:
+                    box["resp"] = resp
+                    for line in resp:
+                        lines.put(("line", line))
+                lines.put(("end", None))
+            except Exception as exc:
+                lines.put(("error", exc))
+
+        threading.Thread(target=fetch, daemon=True).start()
         start, parts = time.time(), []
         try:
-            with urllib.request.urlopen(req, timeout=STEP_LIMIT) as resp:
-                for line in resp:
-                    if KILL.pressed:
-                        raise Stopped("Stopped while thinking.")
-                    if time.time() - start > STEP_LIMIT:
-                        raise BrainError(slow_note(self.cfg))
-                    if not line.strip():
-                        continue
-                    chunk = json.loads(line)
-                    if chunk.get("error"):
-                        raise BrainError(f"Ollama error: {chunk['error']}")
-                    parts.append((chunk.get("message") or {}).get("content", ""))
-                    if chunk.get("done"):
-                        self.last_stats = chunk      # timings: how much it read and wrote
-                        break
+            while True:
+                if KILL.pressed:
+                    raise Stopped("Stopped while thinking.")
+                if time.time() - start > STEP_LIMIT:
+                    raise BrainError(slow_note(self.cfg))
+                try:
+                    kind, item = lines.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                if kind == "end":
+                    break
+                if kind == "error":
+                    raise item
+                if not item.strip():
+                    continue
+                chunk = json.loads(item)
+                if chunk.get("error"):
+                    raise BrainError(f"Ollama error: {chunk['error']}")
+                parts.append((chunk.get("message") or {}).get("content", ""))
+                if chunk.get("done"):
+                    self.last_stats = chunk      # timings: how much it read and wrote
+                    break
+            box["finished"] = True
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode(errors="replace")[:300]
             if "not found" in detail:
@@ -66,6 +93,12 @@ class Brain:
             raise BrainError("Can't reach Ollama. Open the Ollama app (or run: ollama serve) and try again.") from None
         except TimeoutError:
             raise BrainError(slow_note(self.cfg)) from None
+        finally:
+            if not box["finished"] and "resp" in box:
+                try:
+                    box["resp"].close()          # stopped early: drop the connection, so Ollama stops writing too
+                except Exception:
+                    pass
         return "".join(parts)
 
     def decide(self, messages: list[dict], images: list[str] | None = None) -> tuple[dict, float]:
