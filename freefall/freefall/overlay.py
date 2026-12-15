@@ -97,27 +97,32 @@ def _run_panel() -> None:
         """Draws the orb: rings behind, the shaded sphere, rings in front, with a soft glow."""
 
         def drawRect_(self, rect):
-            cx, cy = ORB / 2, ORB / 2
-            R = ORB * 0.17
+            size = self.bounds().size.width            # works at any size: full panel or the mini orb
+            cx, cy = size / 2, size / 2
+            R = size * 0.17
             h, sat, glow = orb.hue(), orb.p["sat"], orb.p["glow"]
             rs = R * orb.scale()
             # glow
             NSGradient.alloc().initWithStartingColor_endingColor_(color(hsv(h, sat, 1), 0.45 * glow), color(hsv(h, sat, 1), 0.0)) \
                 .drawInBezierPath_relativeCenterPosition_(NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(cx - rs * 2.4, cy - rs * 2.4, rs * 4.8, rs * 4.8)), NSMakePoint(0, 0))
-            rings = orb.rings()
+            rings = orb.rings(steps=48)
+            width = max(1.0, size / 95)
 
             def draw(front):
+                # one path per ring half (behind or in front of the sphere), not one per tiny segment: far cheaper
+                color(hsv(h + 0.05, sat * 0.6, 1), 0.9 if front else 0.28).set()
+                path = NSBezierPath.bezierPath()
+                path.setLineWidth_(width)
                 for pts in rings:
-                    for (x1, y1, z1), (x2, y2, z2) in zip(pts, pts[1:]):
-                        if (z1 + z2 > 0) != front:
-                            continue
-                        depth = (z1 + z2) / 2 / 1.6
-                        color(hsv(h + 0.05, sat * 0.6, 1), (0.9 if front else 0.28) * (0.75 + 0.25 * depth)).set()
-                        path = NSBezierPath.bezierPath()
-                        path.setLineWidth_(1.8)
-                        path.moveToPoint_(NSMakePoint(cx + x1 * R, cy + y1 * R))
-                        path.lineToPoint_(NSMakePoint(cx + x2 * R, cy + y2 * R))
-                        path.stroke()
+                    pen_down = False
+                    for x, y, z in pts:
+                        if (z > 0) == front:
+                            p = NSMakePoint(cx + x * R, cy + y * R)
+                            path.lineToPoint_(p) if pen_down else path.moveToPoint_(p)
+                            pen_down = True
+                        else:
+                            pen_down = False
+                path.stroke()
 
             draw(False)
             sphere = NSBezierPath.bezierPathWithOvalInRect_(NSMakeRect(cx - rs, cy - rs, rs * 2, rs * 2))
@@ -146,9 +151,32 @@ def _run_panel() -> None:
     steps: list[str] = []
     last = [_time.time()]
 
+    # ---- full panel while she's busy; a small orb in the corner when she's idle
+    MINI = 54
+    full_rect = NSMakeRect(screen.size.width - W - 16, screen.size.height - H - 44, W, H)
+    mini_rect = NSMakeRect(screen.size.width - MINI - 14, screen.size.height - MINI - 40, MINI, MINI)
+    mode = {"mini": False, "idle_since": _time.time(), "frame": 0}
+
+    def set_mini(mini: bool) -> None:
+        if mode["mini"] == mini:
+            return
+        mode["mini"] = mini
+        title.setHidden_(mini)
+        body.setHidden_(mini)
+        blur.layer().setCornerRadius_(MINI / 2 if mini else 16)
+        panel.setFrame_display_animate_(mini_rect if mini else full_rect, True, True)
+        blur.setFrame_(NSMakeRect(0, 0, MINI, MINI) if mini else NSMakeRect(0, 0, W, H))
+        orb_view.setFrame_(NSMakeRect(0, 0, MINI, MINI) if mini else NSMakeRect((W - ORB) / 2, H - ORB - 6, ORB, ORB))
+
     def tick(_timer=None):
         now = _time.time()
-        orb.update(min(0.1, now - last[0]))
+        mode["frame"] += 1
+        idle = orb.target == "idle"
+        if idle and not mode["mini"] and now - mode["idle_since"] > 4:
+            set_mini(True)                              # shrink to the corner a few seconds after finishing
+        if idle and mode["mini"] and mode["frame"] % 3:
+            return                                      # idle and small: 10 frames a second is plenty
+        orb.update(min(0.15, now - last[0]))
         last[0] = now
         orb_view.setNeedsDisplay_(True)
 
@@ -172,6 +200,10 @@ def _run_panel() -> None:
         if "status" in msg:
             title.setStringValue_(msg["status"])
             orb.set_state(state_for(msg["status"]))
+            if orb.target == "idle":
+                mode["idle_since"] = _time.time()
+            else:
+                set_mini(False)                         # busy again: grow back to the full panel
         if "step" in msg:
             mark = {True: "✓ ", False: "✗ "}.get(msg.get("ok"), "… ")
             if msg.get("ok") is not None and steps and steps[-1].startswith("… "):

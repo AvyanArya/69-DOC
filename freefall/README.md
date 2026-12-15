@@ -84,10 +84,11 @@ need, suggest a plan, and when you say "yes, put it in my calendar" she does it.
 listens for your answer automatically after she finishes speaking (a tink tells you she's listening), so you don't
 need to hold ⌥ to reply. Say "start over" to begin a new conversation.
 
-**Watch her work:** a panel in the top-right corner shows her orb, a glowing sphere with three rings orbiting on
+**Watch her work:** when she's busy, a panel in the top-right corner shows her orb, a glowing sphere with three rings orbiting on
 different axes, and each step as it happens (✓ done, ✗ failed). The orb changes with what she's doing: calm blue
 when idle, green with flat halo rings when listening, colours cycling with rings tumbling like a gyroscope when
-thinking, teal when working, gold with upright pulsing rings when speaking. When she clicks something, the cursor glides to it and a blue ring
+thinking, teal when working, gold with upright pulsing rings when speaking. A few seconds after she finishes,
+the panel shrinks to a small orb in the corner; it grows back as soon as you talk to her or she starts work. When she clicks something, the cursor glides to it and a blue ring
 flashes where it clicks. Clicks pass straight through the panel. Turn it off with `--no-panel`.
 
 **Type:** or type at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
