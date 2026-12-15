@@ -94,8 +94,24 @@ def check_task(task: str) -> Verdict:
     return Verdict()
 
 
-def check(action: str, args: dict, task: str) -> Verdict:
-    """Before each action: block, ask you first, or allow."""
+# Buttons whose names mean "this sends, posts, deletes or spends": clicking one needs your y/n.
+CONSEQUENTIAL_BUTTON = re.compile(
+    r"\b(send|post|publish|tweet|reply all|submit|delete|remove|erase|trash|empty bin|buy|purchase|place order|"
+    r"order now|pay|checkout|check out|confirm|transfer|subscribe|unsubscribe|sign up|book now|share|upload|"
+    r"install|uninstall|accept|agree|save changes|discard|sign out|log out)\b", re.I)
+
+
+def check(action: str, args: dict, task: str, target=None) -> Verdict:
+    """Before each action: block, ask you first, or allow. target is the on-screen element being clicked/typed into."""
+    if action in ("click_element", "type_into") and target is not None:
+        if target.secure:
+            return Verdict(False, reason="That's a password field. Please type it yourself.")
+        if action == "click_element" and CONSEQUENTIAL_BUTTON.search(target.label):
+            return Verdict(True, confirm=True, reason=f'Clicking "{target.label}"')
+    if action == "type_into":
+        text = str(args.get("text", ""))
+        if looks_like_card(text) or SECRET_WORDS.search(text) or SECRET_WORDS.search(task):
+            return Verdict(False, reason="That looks like a password, code or payment detail. Please type it yourself.")
     if action == "open_app":
         name = str(args.get("name", "")).strip().lower().removesuffix(".app")
         if name in BLOCKED_APPS:

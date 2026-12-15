@@ -108,6 +108,61 @@ def type_text(text: str) -> str:
     return f"Typed {len(text)} characters."
 
 
+# ------------------------------------------------------------------ mouse (phase 2): the cursor glides so you can follow it
+
+on_click = None   # set by the app to flash a ring where a click lands (the on-screen panel)
+
+
+def _mouse(kind, x: float, y: float) -> None:
+    import Quartz
+
+    ev = Quartz.CGEventCreateMouseEvent(None, kind, (x, y), Quartz.kCGMouseButtonLeft)
+    Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+
+
+def glide_to(x: float, y: float, seconds: float = 0.45) -> None:
+    """Move the real cursor smoothly to (x, y), easing in and out, so you can see where it's going."""
+    import Quartz
+
+    here = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+    x0, y0 = here.x, here.y
+    frames = max(8, int(seconds * 60))
+    for i in range(1, frames + 1):
+        KILL.check()
+        t = i / frames
+        e = t * t * (3 - 2 * t)                       # smoothstep: slow, fast, slow
+        _mouse(Quartz.kCGEventMouseMoved, x0 + (x - x0) * e, y0 + (y - y0) * e)
+        time.sleep(seconds / frames)
+
+
+def click_at(x: float, y: float) -> str:
+    import Quartz
+
+    glide_to(x, y)
+    if on_click:
+        on_click(int(x), int(y))
+    KILL.check()
+    _mouse(Quartz.kCGEventLeftMouseDown, x, y)
+    time.sleep(0.05)
+    _mouse(Quartz.kCGEventLeftMouseUp, x, y)
+    return f"Clicked at ({int(x)}, {int(y)})."
+
+
+def scroll(direction: str, amount: int, at: tuple[int, int] | None) -> str:
+    """Scroll the window under the cursor (moving the cursor over the front window first)."""
+    import Quartz
+
+    if at:
+        glide_to(*at, seconds=0.3)
+    lines = max(1, min(int(amount or 5), 30)) * (1 if direction == "up" else -1)
+    for _ in range(abs(lines)):
+        KILL.check()
+        ev = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 1, 1 if lines > 0 else -1)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+        time.sleep(0.02)
+    return f"Scrolled {direction}."
+
+
 def wait(seconds: float) -> str:
     end = time.time() + float(seconds)
     while time.time() < end:

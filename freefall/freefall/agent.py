@@ -10,13 +10,14 @@ import time
 from datetime import datetime
 from typing import Callable
 
-from . import actions, safety, scripts, tools
+from . import actions, ax, safety, scripts, tools
 from .brain import Brain, BrainError
 from .config import Config
 from .killswitch import KILL, Stopped
 from .log import ActionLog
 
-SYSTEM = """You are Freefall, an assistant that operates the user's Mac for them, one action at a time.
+SYSTEM = """You are Freefall, the user's assistant on their Mac. You talk with them, help them plan, and operate their Mac
+for them one action at a time.
 Reply with ONE JSON object and nothing else:
 {{"thought": "<one short sentence>", "action": "<action>", "args": {{...}}, "last": <true if this action finishes the task>}}
 
@@ -26,7 +27,16 @@ Actions:
 Fixed AppleScript library (use with run_applescript, e.g. {{"script": "notes_new", "params": {{"title": "...", "body": ""}}}}):
 {scripts}
 
+Talking and planning:
+- If the user is chatting, asking something, or planning with you (e.g. "help me plan my revision tonight"), use
+  reply: warm, natural and short (1 to 3 sentences, spoken aloud, so no lists or markdown). Ask one question at a
+  time when you need details. Suggest a concrete plan when you have enough.
+- Only operate the Mac when the user asks you to, or agrees to your plan ("yes", "do it", "go ahead"). Then carry out
+  the agreed plan using the conversation so far, and finish with done.
+
 How to work:
+- To work inside an app (click a button, fill a field), use look to get a numbered list of its elements, then
+  click_element or type_into by number. After each one you get the updated list.
 - Prefer the most direct action: web_search for searching, open_url for a known site, draft_gmail for emails,
   the AppleScript library for Notes, Reminders, Calendar, music and window positions. Most tasks need 1 to 3 actions.
 - open_url, web_search and draft_gmail open the browser themselves: never open_app the browser first.
@@ -48,7 +58,8 @@ How to work:
 
 class Freefall:
     def __init__(self, cfg: Config | None = None, dry_run: bool = False,
-                 confirm: Callable[[str], bool] | None = None, out: Callable[[str], None] = print) -> None:
+                 confirm: Callable[[str], bool] | None = None, out: Callable[[str], None] = print,
+                 event: Callable[..., None] | None = None) -> None:
         self.cfg = cfg or Config.load()
         self.dry_run = dry_run
         self.brain = Brain(self.cfg)
@@ -56,6 +67,11 @@ class Freefall:
         self.confirm = confirm or (lambda q: input(f"  ⚠️  {q} Go ahead? (y/n) ").strip().lower() in ("y", "yes"))
         self.out = out
         self.browser = self.cfg.browser
+        self.history: list[dict] = []   # the conversation so far: your messages and her answers
+        self.last_turn = 0.0
+        self.awaiting_answer = False    # she just asked you a question
+        self.event = event or (lambda **kw: None)   # the on-screen step panel
+        self.elements: dict[int, ax.Element] = {}   # the latest list of on-screen elements, by number
 
     # ------------------------------------------------------------------ one task
     def run(self, task: str) -> str:
@@ -72,8 +88,24 @@ class Freefall:
                                now=datetime.now().strftime("%A %d %B %Y, %H:%M"),
                                me=(f"\n- The user is {self.cfg.my_name or 'the user'}" + (f", email {self.cfg.my_email}" if self.cfg.my_email else "")
                                    + ' ("me", "myself").') if (self.cfg.my_name or self.cfg.my_email) else "")
-        messages = [{"role": "system", "content": system},
-                    {"role": "user", "content": f"Task: {task}\n\nOn screen now:\n{self._look()}"}]
+        if re.fullmatch(r"\W*(new conversation|start over|forget (that|it|this)|never ?mind)\W*", task.lower()):
+            self.history = []
+            return "Okay, starting fresh."
+        if time.time() - self.last_turn > 20 * 60:   # a long pause starts a new conversation
+            self.history = []
+        self.last_turn = time.time()
+        messages = [{"role": "system", "content": system}, *self.history[-12:],
+                    {"role": "user", "content": f"User: {task}\n\nOn screen now:\n{self._look()}"}]
+        self.awaiting_answer = False
+        self.elements = {}
+        self.event(clear=True, status="Thinking")
+        result = self._loop(task, messages)
+        self.event(status="Done")
+        self.history += [{"role": "user", "content": f"User: {task}"},
+                         {"role": "assistant", "content": _as_json({"thought": "", "action": "reply", "args": {"text": result}})}]
+        return result
+
+    def _loop(self, task: str, messages: list[dict]) -> str:
         stuck, last_key = 0, None
         for step in range(1, self.cfg.max_steps + 1):
             try:
@@ -84,15 +116,19 @@ class Freefall:
             except Stopped:
                 return "Stopped."
             action, args = reply["action"], reply["args"]
+            target = self.elements.get(args.get("id")) if action in ("click_element", "type_into") else None
             self.out(f"  [{step}] {action} {_short(args)}   ({secs:.1f}s to decide)  {reply['thought']}")
+            if action not in actions.FINAL:
+                self.event(status="Working", step=_say_step(action, args, target, self.browser))
             messages.append({"role": "assistant", "content": _as_json(reply)})
 
             if action in actions.FINAL:
-                text = args.get("summary") or args.get("question") or args.get("reason") or ""
+                text = args.get("text") or args.get("summary") or args.get("question") or args.get("reason") or ""
                 self.log.write(task=task, step=step, action=action, args=args)
-                return ("Question: " if action == "ask_user" else "Couldn't do it: " if action == "fail" else "") + text
+                self.awaiting_answer = action in ("reply", "ask_user") and text.rstrip().endswith("?")
+                return ("Couldn't do it: " if action == "fail" else "") + text
 
-            verdict = safety.check(action, args, task)
+            verdict = safety.check(action, args, task, target)
             if not verdict.allow:
                 self.log.write(task=task, step=step, action=action, args=args, event="blocked", reason=verdict.reason)
                 return "Stopped for safety: " + verdict.reason
@@ -110,7 +146,7 @@ class Freefall:
                 result = "(dry run: not actually done; assume it worked)"
             else:
                 try:
-                    result = tools.execute(action, args, self.browser)
+                    result = self._act(action, args, target)
                 except Stopped:
                     self.log.write(task=task, step=step, action=action, args=args, event="killed")
                     return "Stopped by the kill switch."
@@ -123,10 +159,13 @@ class Freefall:
             # look, and check it worked
             if not self.dry_run:
                 time.sleep(0.8 if action in ("open_app", "open_url", "web_search", "draft_gmail") else 0.25)
-            screen = self._look()
+            # read the window's controls when working inside an app (or once the quick way hasn't finished the task)
+            full = action in ("look", "click_element", "type_into", "scroll") or step >= 2
+            screen = self._look(full=full)
             check = self._verify(action, args) if ok and not self.dry_run else ""
             ok = ok and not check
             self.out(f"      {'✓' if ok else '✗'} {result}{'  ' + check if check else ''}   ({time.perf_counter() - started:.1f}s)")
+            self.event(step="", ok=ok)
 
             if ok and reply["last"]:
                 return result if not self.dry_run else f"(dry run) {reply['thought']}"
@@ -141,7 +180,27 @@ class Freefall:
         return f"I stopped after {self.cfg.max_steps} steps without finishing."
 
     # ------------------------------------------------------------------ looking and checking
-    def _look(self) -> str:
+    def _act(self, action: str, args: dict, target) -> str:
+        """Phase 2 actions use the latest element list; everything else is a direct tool."""
+        if action == "look":
+            return "Read the window."
+        if action in ("click_element", "type_into"):
+            if target is None:
+                raise tools.ToolError(f"There's no element {args.get('id')} in the latest list. Use look first.")
+            result = tools.click_at(*target.centre)
+            if action == "type_into":
+                time.sleep(0.2)
+                result = tools.type_text(args["text"])
+            return f'{result} ({target.role} "{target.label}")'
+        if action == "scroll":
+            els = list(self.elements.values())
+            at = None
+            if els:  # over the middle of the window's controls
+                at = (sum(e.centre[0] for e in els) // len(els), sum(e.centre[1] for e in els) // len(els))
+            return tools.scroll(args["direction"], args.get("amount", 5), at)
+        return tools.execute(action, args, self.browser)
+
+    def _look(self, full: bool = False) -> str:
         if self.dry_run:
             return "(dry run: screen not read)"
         w = tools.front_window()
@@ -150,7 +209,14 @@ class Freefall:
             lines.append(f"Window title: {w['title']}")
         if w["url"]:
             lines.append(f"Web address: {w['url']}")
-        return safety.as_data("\n".join(lines))
+        if full:
+            try:
+                app, found = ax.snapshot()
+                self.elements = {e.id: e for e in found}
+                lines.append(ax.describe(app, found))
+            except Exception as exc:   # e.g. Accessibility permission missing
+                lines.append(f"(Couldn't read the window's controls: {type(exc).__name__}.)")
+        return safety.as_data("\n".join(lines), limit=12000)
 
     def _verify(self, action: str, args: dict) -> str:
         """A quick check that the action had the effect we expected. Returns '' if fine, else a note."""
@@ -163,6 +229,25 @@ class Freefall:
                 return ""
             time.sleep(0.5)
         return f"(Check: expected {expected} in front, but it's {front or 'something else'}.)"
+
+
+def _say_step(action: str, args: dict, target, browser: str) -> str:
+    """A short, plain description of a step for the on-screen panel."""
+    label = f'"{target.label}"' if target is not None and target.label else f"#{args.get('id')}"
+    return {
+        "open_app": lambda: f"Opening {args.get('name')}",
+        "open_url": lambda: f"Going to {str(args.get('url', ''))[:40]}",
+        "web_search": lambda: f"Searching {'YouTube' if args.get('site') == 'youtube' else 'Google'} for {args.get('query')}",
+        "draft_gmail": lambda: f"Drafting an email to {args.get('to')}",
+        "run_applescript": lambda: f"Running {args.get('script')}",
+        "hotkey": lambda: f"Pressing {args.get('keys')}",
+        "type_text": lambda: f"Typing “{str(args.get('text', ''))[:30]}”",
+        "look": lambda: "Reading the window",
+        "click_element": lambda: f"Clicking {label}",
+        "type_into": lambda: f"Typing into {label}",
+        "scroll": lambda: f"Scrolling {args.get('direction')}",
+        "wait": lambda: "Waiting",
+    }.get(action, lambda: action)()
 
 
 def _as_json(obj) -> str:

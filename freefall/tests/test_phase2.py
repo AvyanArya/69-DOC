@@ -1,0 +1,110 @@
+"""Phase 2 and conversation tests that run anywhere: the accessibility snapshot and mouse are faked."""
+import json
+
+import pytest
+
+from freefall import actions, ax, safety, tools
+from freefall.agent import Freefall
+from freefall.config import Config
+
+from test_phase1 import FakeBrain
+
+
+def els():
+    return [ax.Element(1, "AXButton", "Compose", 100, 200, 80, 30),
+            ax.Element(2, "AXTextField", "Search mail", 300, 100, 400, 30),
+            ax.Element(3, "AXButton", "Send", 600, 700, 60, 30),
+            ax.Element(4, "AXTextField", "", 300, 300, 200, 30, secure=True)]
+
+
+@pytest.fixture
+def mac(monkeypatch):
+    did = []
+    monkeypatch.setattr(ax, "snapshot", lambda: ("Google Chrome", els()))
+    monkeypatch.setattr(tools, "front_window", lambda: {"app": "Google Chrome", "title": "Inbox", "url": "https://mail.google.com"})
+    monkeypatch.setattr(tools, "click_at", lambda x, y: did.append(("click", x, y)) or "clicked")
+    monkeypatch.setattr(tools, "type_text", lambda t: did.append(("type", t)) or "typed")
+    monkeypatch.setattr(tools, "execute", lambda a, args, b: did.append((a,)) or "ok")
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    return did
+
+
+def make(tmp_path, replies, confirm=lambda q: True):
+    ff = Freefall(Config(log_file=str(tmp_path / "log.jsonl")), confirm=confirm, out=lambda s: None)
+    ff.brain = FakeBrain(replies)
+    return ff
+
+
+def test_element_lines():
+    assert els()[0].line() == '[1] AXButton "Compose" (100,200,80,30)'
+    assert els()[3].line() == '[4] AXTextField "[password field]" (300,300,200,30)'
+    assert els()[0].centre == (140, 215)
+
+
+def test_look_then_click_by_number(tmp_path, mac):
+    ff = make(tmp_path, [{"thought": "read", "action": "look", "args": {}},
+                         {"thought": "compose", "action": "click_element", "args": {"id": 1}, "last": True}])
+    ff.run("click compose")
+    assert ("click", 140, 215) in mac
+    assert '[1] AXButton "Compose"' in ff.brain.seen[-1]      # the list was shown to the model
+    assert "<screen_data>" in ff.brain.seen[-1]
+
+
+def test_type_into_a_field(tmp_path, mac):
+    ff = make(tmp_path, [{"thought": "read", "action": "look", "args": {}},
+                         {"thought": "type", "action": "type_into", "args": {"id": "2", "text": "Lumera"}, "last": True}])
+    ff.run("search my mail for Lumera")
+    assert mac[-2:] == [("click", 500, 115), ("type", "Lumera")]
+
+
+def test_send_button_needs_a_yes(tmp_path, mac):
+    ff = make(tmp_path, [{"thought": "read", "action": "look", "args": {}},
+                         {"thought": "send", "action": "click_element", "args": {"id": 3}}], confirm=lambda q: False)
+    assert ff.run("send it").startswith("Cancelled")
+    assert not any(d[0] == "click" for d in mac)
+
+
+def test_never_types_into_password_fields(tmp_path, mac):
+    ff = make(tmp_path, [{"thought": "read", "action": "look", "args": {}},
+                         {"thought": "type", "action": "type_into", "args": {"id": 4, "text": "abc"}}])
+    assert ff.run("log in").startswith("Stopped for safety")
+    assert not any(d[0] == "type" for d in mac)
+
+
+def test_unknown_element_is_an_error_not_a_click(tmp_path, mac):
+    ff = make(tmp_path, [{"thought": "click", "action": "click_element", "args": {"id": 9}},
+                         {"action": "fail", "args": {"reason": "no such button"}}])
+    ff.run("click something")
+    assert "There's no element 9" in ff.brain.seen[-1]
+    assert not any(d[0] == "click" for d in mac)
+
+
+def test_quick_tasks_dont_read_the_window(tmp_path, mac, monkeypatch):
+    reads = []
+    monkeypatch.setattr(ax, "snapshot", lambda: reads.append(1) or ("Chrome", els()))
+    ff = make(tmp_path, [{"thought": "go", "action": "open_url", "args": {"url": "bbc.co.uk"}, "last": True}])
+    ff.run("go to the bbc")
+    assert reads == []
+
+
+def test_conversation_is_remembered(tmp_path, mac):
+    ff = make(tmp_path, [{"thought": "ask", "action": "reply", "args": {"text": "Which subjects?"}},
+                         {"thought": "plan", "action": "reply", "args": {"text": "Physics 6 to 7:30, maths after. Shall I add it?"}}])
+    assert ff.run("help me plan my revision tonight") == "Which subjects?"
+    assert ff.awaiting_answer
+    ff.run("physics and maths")
+    assert any("help me plan my revision tonight" in m for m in ff.brain.seen[-1:]) or len(ff.history) == 4
+    assert ff.history[0]["content"] == "User: help me plan my revision tonight"
+
+
+def test_start_over_clears_the_conversation(tmp_path, mac):
+    ff = make(tmp_path, [{"action": "reply", "args": {"text": "Hi!"}}])
+    ff.run("hello")
+    assert ff.run("start over") == "Okay, starting fresh." and ff.history == []
+
+
+def test_new_actions_are_checked():
+    with pytest.raises(actions.InvalidReply, match="element number"):
+        actions.parse('{"action": "click_element", "args": {"id": "the blue one"}}')
+    with pytest.raises(actions.InvalidReply, match="up"):
+        actions.parse('{"action": "scroll", "args": {"direction": "sideways"}}')

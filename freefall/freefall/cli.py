@@ -21,6 +21,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="freefall", description="Operate your Mac by typing or saying what you want.")
     ap.add_argument("--dry-run", action="store_true", help="plan and print actions without doing them")
     ap.add_argument("--no-voice", action="store_true", help="typing only: no push-to-talk, no spoken replies")
+    ap.add_argument("--no-panel", action="store_true", help="don't show the on-screen step panel")
     ap.add_argument("--model", help="Ollama model to use (default from config: qwen3.5:9b)")
     ap.add_argument("--check", action="store_true", help="check Ollama, the model and macOS permissions, then exit")
     ap.add_argument("task", nargs="*", help="run one task and exit, instead of the prompt")
@@ -33,6 +34,19 @@ def main(argv: list[str] | None = None) -> None:
         return check(cfg)
 
     inbox: queue.Queue = queue.Queue()   # ("typed" | "spoken", text) from the keyboard and the microphone
+
+    # the on-screen panel of steps, and the ring that flashes where she clicks
+    panel = None
+    if not a.no_panel and not a.task:
+        from . import tools
+        from .overlay import Overlay
+
+        panel = Overlay()
+        tools.on_click = lambda x, y: panel.send(ring=[x, y])
+
+    def show(**msg) -> None:
+        if panel:
+            panel.send(**msg)
     mouth = ears = None
     voice_note = ""
     if not a.no_voice and not a.task:
@@ -41,24 +55,40 @@ def main(argv: list[str] | None = None) -> None:
 
             mouth = Mouth(cfg.voice)
             KILL.on_press.append(mouth.stop)
-            ears = Ears(lambda text: inbox.put(("spoken", text)), cfg.speech_model, cfg.talk_key, on_start=mouth.stop)
+            def listening() -> None:
+                mouth.stop()
+                show(status="Listening")
+
+            ears = Ears(lambda text: inbox.put(("spoken", text)), cfg.speech_model, cfg.talk_key, on_start=listening)
         except Exception as exc:
             voice_note = f"Voice is off ({type(exc).__name__}: {exc}). Run: .venv/bin/pip install -r requirements.txt"
 
-    def say(text: str) -> None:
+    def say(text: str, wait: bool = False) -> None:
         if mouth:
-            mouth.say(text)
+            show(status="Speaking")
+            mouth.say(text, wait=wait)
+
+    def hear_answer() -> str:
+        """After she asks something: listen for the answer hands-free (no key needed)."""
+        if not ears:
+            return ""
+        show(status="Listening")
+        try:
+            return ears.listen_once()
+        except Exception:
+            return ""
 
     def confirm(question: str) -> bool:
         """Ask out loud and on screen; answer by voice ("yes", "go ahead") or by typing y/n."""
         print(f"  ⚠️  {question} Go ahead? (y/n)", flush=True)
-        say(question + " Shall I go ahead?")
-        kind, answer = inbox.get()
+        say(question + " Shall I go ahead?", wait=True)
+        heard = hear_answer()
+        kind, answer = ("spoken", heard) if heard else inbox.get()
         if kind == "spoken":
             print(f"  🎙  {answer}")
         return bool(YES.match(answer))
 
-    ff = Freefall(cfg, dry_run=a.dry_run, confirm=confirm)
+    ff = Freefall(cfg, dry_run=a.dry_run, confirm=confirm, event=show)
     note = KILL.listen(cfg.kill_hotkey)
     print(f"Freefall · model {cfg.model}{' · DRY RUN (nothing is done)' if a.dry_run else ''}")
     print(f"Kill switch: ⌃⌥⌘K (or Ctrl+C, or move the mouse into a screen corner). Log: {cfg.log_file}")
@@ -101,20 +131,30 @@ def main(argv: list[str] | None = None) -> None:
             return
         task = task.strip()
         if task.lower() in ("quit", "exit", "q"):
-            say("Goodbye.")
+            say("Goodbye.", wait=True)
+            if panel:
+                panel.close()
             return
         if not task:
             continue
         if kind == "spoken":
             print(f"\n🎙  {task}")
-            say("On it.")
         try:
             result = ff.run(task)
         except KeyboardInterrupt:
             KILL.press()
             result = "Stopped."
         print("→ " + result + "\n")
-        say(re.sub(r"https?://\S+", "the page", result))
+        spoken = re.sub(r"https?://\S+", "the page", result)
+        if ff.awaiting_answer and ears:
+            # she asked you something: say it, then listen for your answer without the key
+            say(spoken, wait=True)
+            answer = hear_answer()
+            if answer:
+                inbox.put(("spoken", answer))
+        else:
+            say(spoken)
+        show(status="Ready")
         if kind == "spoken":
             print("freefall> ", end="", flush=True)
 
@@ -150,6 +190,14 @@ def check(cfg: Config) -> None:
         line(True, "Typing and shortcuts libraries installed")
     except Exception:
         line(False, "Typing and shortcuts libraries installed", "Run: .venv/bin/pip install -r requirements.txt")
+    try:
+        from . import ax
+
+        app, found = ax.snapshot()
+        line(ax.trusted() and bool(found), f"Can read the front window's buttons ({len(found)} found in {app})",
+             "System Settings → Privacy & Security → Accessibility → turn on Terminal; then run this with a normal app window in front")
+    except Exception as exc:
+        line(False, "Can read the front window's buttons", f"Run: .venv/bin/pip install -r requirements.txt  ({type(exc).__name__})")
     note = KILL.listen(cfg.kill_hotkey)
     line(not note, "Kill-switch hotkey can listen",
          "System Settings → Privacy & Security → Input Monitoring → turn on Terminal, then restart Terminal")

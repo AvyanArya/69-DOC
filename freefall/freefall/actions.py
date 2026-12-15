@@ -17,14 +17,19 @@ ACTIONS: dict[str, tuple[tuple[str, ...], tuple[str, ...], str]] = {
     "web_search":     (("query",), ("site", "browser"), 'Search the web. site is "google" (default) or "youtube". browser only if the user named one.'),
     "draft_gmail":    (("to",), ("subject", "body"), "Open a Gmail draft in the browser, filled in. It is NOT sent."),
     "run_applescript": (("script",), ("params",), "Run a script from the fixed library by name. params is an object."),
+    "look":           ((), (), "Read the buttons, fields and links of the front window (you get a numbered list)."),
+    "click_element":  (("id",), (), "Click an element from the latest list, by its number."),
+    "type_into":      (("id", "text"), (), "Click a text field from the latest list, then type into it."),
+    "scroll":         (("direction",), ("amount",), 'Scroll the front window. direction "up" or "down"; amount in lines (default 5).'),
     "hotkey":         (("keys",), (), 'Press a keyboard shortcut, e.g. "cmd+t", "cmd+l", "escape".'),
     "type_text":      (("text",), (), "Type text into whatever has keyboard focus."),
     "wait":           (("seconds",), (), "Wait for something to load (number, at most 10)."),
+    "reply":          (("text",), (), "Talk to the user: answer, suggest, plan together or ask a question. Spoken aloud. Ends your turn."),
     "ask_user":       (("question",), (), "Ask the user something you need to know. Ends the task."),
     "done":           (("summary",), (), "The task is finished. summary is one short sentence for the user."),
     "fail":           (("reason",), (), "The task can't be done. reason says why, briefly."),
 }
-FINAL = {"ask_user", "done", "fail"}
+FINAL = {"reply", "ask_user", "done", "fail"}
 
 # JSON schema handed to Ollama, so the model's output is constrained to this shape while it's generated.
 OLLAMA_FORMAT = {
@@ -76,6 +81,13 @@ def parse(raw: str) -> dict:
             scripts.argv_for(scripts.LIBRARY[args["script"]], args.get("params", {}))
         except ValueError as exc:
             raise InvalidReply(str(exc)) from None
+    if action in ("click_element", "type_into"):
+        try:
+            args["id"] = int(args["id"])
+        except (TypeError, ValueError):
+            raise InvalidReply(f"{action}.id must be an element number from the list.") from None
+    if action == "scroll" and args["direction"] not in ("up", "down"):
+        raise InvalidReply('scroll.direction must be "up" or "down".')
     if action == "wait":
         try:
             if not 0 <= float(args["seconds"]) <= 10:

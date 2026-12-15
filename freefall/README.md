@@ -4,7 +4,9 @@ Operate your Mac by typing (and later saying) what you want: "open Chrome and go
 called Econ revision", "draft an email to Ernie saying I'll be late". Free and fully local: the model runs on
 your Mac through Ollama, with no API keys, accounts or subscriptions.
 
-**Status:** Phase 1 of 4, plus voice: hold right ⌥ to talk to her, and she answers out loud. Freefall can use direct tools (apps, links, searches, Gmail drafts, a fixed AppleScript
+**Status:** Phases 1 and 2, plus voice and conversation. She can open apps, links and searches directly, read the
+buttons and fields of the app in front and click them (you see the cursor glide there), and talk things through
+with you before doing them. Freefall can use direct tools (apps, links, searches, Gmail drafts, a fixed AppleScript
 library, shortcuts and typing). It can't yet read buttons on screen and click them; that's Phase 2.
 
 ## How it works
@@ -77,7 +79,16 @@ cd ~/freefall-src/freefall && .venv/bin/python -m freefall
 when she stops. She says "On it", does it, then tells you how it went. When she needs a yes or no (before sending
 or deleting anything), she asks out loud; answer by voice ("yes", "go ahead", "no") or type y or n.
 
-**Type:** or type a task at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
+**Talk it through:** you don't have to give commands. Say "help me plan my revision tonight" and she'll ask what you
+need, suggest a plan, and when you say "yes, put it in my calendar" she does it. When she asks you a question, she
+listens for your answer automatically after she finishes speaking (a tink tells you she's listening), so you don't
+need to hold ⌥ to reply. Say "start over" to begin a new conversation.
+
+**Watch her work:** a small panel in the top-right corner shows each step as it happens (✓ done, ✗ failed), and
+whether she's listening, thinking or speaking. When she clicks something, the cursor glides to it and a blue ring
+flashes where it clicks. Clicks pass straight through the panel. Turn it off with `--no-panel`.
+
+**Type:** or type at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
 `quit` exits.
 
 - **Try without doing anything:** `.venv/bin/python -m freefall --dry-run` prints the planned actions only.
@@ -134,6 +145,20 @@ Run these at the `freefall>` prompt and tell me what each prints:
 
 Developer tests (no Mac needed): `.venv/bin/python -m pytest -q`
 
+## Phase 2 tests
+
+1. `Open Gmail in Chrome and click Compose`: she reads the page, the cursor glides to Compose and clicks.
+2. `In Notes, search for Econ`: she clicks the search field and types.
+3. `Open bbc.co.uk and scroll down`.
+4. Open any page with a "Send" or "Delete" button and ask her to click it: she asks you first.
+5. On a login page, ask her to type a password: she refuses.
+
+## Conversation tests
+
+1. Say "help me plan my revision tonight". She asks a question; answer without holding ⌥ after the tink.
+2. When she suggests a plan, say "yes, put it in my calendar". Check Calendar.
+3. Say "start over", then "what were we talking about?": she shouldn't remember.
+
 ## Voice tests
 
 1. Hold right ⌥, say "search YouTube for Lumera", let go. She says "On it", the search opens, she says it's done.
@@ -144,7 +169,12 @@ Developer tests (no Mac needed): `.venv/bin/python -m pytest -q`
 
 - **Voice:** the first start downloads the speech model (~480 MB), once. Speech is understood in English only.
 
-- **Can't click on things yet.** Buttons, menus and form fields come in Phase 2 (accessibility tree).
+- **Reading the window** costs time: a step that reads the window takes several seconds longer, because the list
+  of buttons goes to the model. Quick tasks (links, searches, Notes, Calendar) skip it.
+- **Some apps describe their buttons badly** or not at all (games, some custom-drawn apps). Phase 3 adds a
+  screenshot fallback for those.
+- **Web pages in Chrome** are read once Chrome has been asked to share them; the very first read of a page can come
+  back short. Asking her to "look again" helps.
 - **Speed:** each step waits for the model, roughly 2–5 seconds on an M4 with `qwen3.5:9b`. The first task after
   starting also loads the model (~10 s).
 - **Memory:** the 9B model uses ~6.6 GB. With Jarvis's model also loaded and Chrome open, 16 GB gets full. Close

@@ -90,6 +90,47 @@ class Ears:
                                           callback=lambda data, n, t, status: self._frames.append(data.copy()))
             self._stream.start()
 
+    def listen_once(self, wait_for_speech: float = 6.0, end_silence: float = 1.1, longest: float = 30.0) -> str:
+        """Hands-free: listen for one answer without holding the key. Waits up to wait_for_speech seconds for you
+        to start, and stops after end_silence seconds of quiet. Returns the words, or '' if you didn't answer."""
+        import numpy as np
+        import sounddevice as sd
+
+        chime("Tink")
+        block = int(RATE * 0.05)
+        frames, noise, started, quiet, waited, total = [], None, False, 0.0, 0.0, 0.0
+        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=block) as stream:
+            while total < longest:
+                if self._held:          # you pressed the talk key instead: that recording takes over
+                    return ""
+                data, _ = stream.read(block)
+                level = float(np.sqrt(np.mean(data ** 2)))
+                total += 0.05
+                noise = level if noise is None else min(noise * 1.02 + 1e-5, level) if not started else noise
+                loud = level > max(0.01, (noise or 0) * 3)
+                if loud:
+                    started, quiet = True, 0.0
+                elif started:
+                    quiet += 0.05
+                else:
+                    waited += 0.05
+                if started:
+                    frames.append(data.copy())
+                    if quiet >= end_silence:
+                        break
+                elif waited >= wait_for_speech:
+                    chime("Pop")
+                    return ""
+        chime("Pop")
+        if not frames:
+            return ""
+        import mlx_whisper
+
+        audio = np.concatenate(frames)[:, 0]
+        text = mlx_whisper.transcribe(audio, path_or_hf_repo=self.model, language="en",
+                                      condition_on_previous_text=False)["text"].strip()
+        return "" if text.strip(" .!?").lower() in ("", "you", "thank you", "thanks for watching") else text
+
     def _finish(self) -> None:
         import numpy as np
 
