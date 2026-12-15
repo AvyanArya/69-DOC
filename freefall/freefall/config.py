@@ -22,7 +22,11 @@ class Config:
     my_email: str = ""
     kill_hotkey: str = "<ctrl>+<alt>+<cmd>+k"
     talk_key: str = "alt_r"        # hold to talk (right Option)
-    voice: str = "Samantha"        # her voice for `say`; `say -v '?'` lists them (e.g. "Serena", "Kate" if downloaded)
+    tts: str = "kokoro"            # her voice engine: "kokoro" (free, local, natural), "elevenlabs" (opt-in), "say"
+    voice: str = "af_heart"        # Kokoro voice: af_heart, af_bella, af_nicole (American); bf_emma, bf_isabella (British)
+    voice_speed: float = 1.0
+    say_voice: str = "Samantha"    # the Mac's built-in voice, used as a fallback
+    elevenlabs_voice: str = "Xb7hH8MSUJpSbSDYk0k2"   # "Alice", a British ElevenLabs voice (only if tts is "elevenlabs")
     speech_model: str = "mlx-community/whisper-small.en-mlx"
     log_file: str = str(HOME / "actions.jsonl")
 

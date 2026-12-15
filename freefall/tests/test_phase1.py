@@ -150,7 +150,7 @@ def test_gets_unstuck_by_asking(tmp_path, monkeypatch):
     monkeypatch.setattr("time.sleep", lambda s: None)
     step = {"thought": "try", "action": "hotkey", "args": {"keys": "cmd+t"}}
     ff = make(tmp_path, [step, step, step, step])
-    assert "stuck" in ff.run("open a tab")
+    assert "going round in circles" in ff.run("open a tab")
 
 
 def test_screen_is_sent_as_data(tmp_path, fake_mac):
@@ -168,3 +168,30 @@ def test_browser_named_in_task_is_used(tmp_path, monkeypatch):
     ff = make(tmp_path, [{"thought": "s", "action": "web_search", "args": {"query": "Nvidia earnings"}, "last": True}])
     ff.run("Open Safari and search for Nvidia earnings")
     assert used == ["Safari"]
+
+
+def test_repeats_with_steps_in_between_are_stopped(tmp_path, fake_mac):
+    a = {"thought": "a", "action": "hotkey", "args": {"keys": "cmd+t"}}
+    b = {"thought": "b", "action": "hotkey", "args": {"keys": "cmd+l"}}
+    ff = make(tmp_path, [a, b, a, b, a])
+    assert "going round in circles" in ff.run("do something")
+    assert "done exactly this twice" in ff.brain.seen[-1]
+
+
+def test_kill_switch_stops_her_mid_thought(tmp_path, monkeypatch):
+    import io
+
+    from freefall import brain
+    from freefall.killswitch import KILL
+
+    class Slow(io.BytesIO):
+        def __iter__(self):
+            KILL.press()   # you press ⌃⌥⌘K while the model is still answering
+            yield b'{"message": {"content": "{"}}\n'
+            yield b'{"message": {"content": "}"}, "done": true}\n'
+
+    monkeypatch.setattr(brain.urllib.request, "urlopen", lambda req, timeout=0: Slow())
+    b = brain.Brain(Config())
+    with pytest.raises(brain.Stopped):
+        b.decide([{"role": "user", "content": "x"}])
+    KILL.reset()

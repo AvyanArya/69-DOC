@@ -94,7 +94,7 @@ class Freefall:
         if time.time() - self.last_turn > 20 * 60:   # a long pause starts a new conversation
             self.history = []
         self.last_turn = time.time()
-        messages = [{"role": "system", "content": system}, *self.history[-12:],
+        messages = [{"role": "system", "content": system}, *self.history[-8:],
                     {"role": "user", "content": f"User: {task}\n\nOn screen now:\n{self._look()}"}]
         self.awaiting_answer = False
         self.elements = {}
@@ -107,9 +107,11 @@ class Freefall:
 
     def _loop(self, task: str, messages: list[dict]) -> str:
         stuck, last_key = 0, None
+        done_before: dict = {}   # each action already taken in this task, and how many times
         for step in range(1, self.cfg.max_steps + 1):
             try:
                 KILL.check()
+                self.event(status="Thinking")
                 reply, secs = self.brain.decide(messages)
             except BrainError as exc:
                 return str(exc)
@@ -170,13 +172,18 @@ class Freefall:
             if ok and reply["last"]:
                 return result if not self.dry_run else f"(dry run) {reply['thought']}"
 
-            # stuck: failures or the same action over and over
+            # stuck: failures, or the same action again and again (even with other steps in between)
             key = (action, _as_json(args))
+            done_before[key] = done_before.get(key, 0) + 1
             stuck = stuck + 1 if (not ok or key == last_key) else 0
             last_key = key
-            if stuck >= self.cfg.stuck_limit:
-                return "I'm stuck: the last few steps didn't work. What would you like me to do?"
-            messages.append({"role": "user", "content": f"Result: {result} {check}\n\nOn screen now:\n{screen}\n\nNext action?"})
+            if stuck >= self.cfg.stuck_limit or done_before[key] >= 3:
+                return "I'm going round in circles, so I've stopped. What would you like me to do?"
+            nudge = ""
+            if done_before[key] == 2 and action != "look":
+                nudge = ("\nYou have now done exactly this twice. Don't repeat it: do the next thing, or finish with done "
+                         "if the task is complete.")
+            messages.append({"role": "user", "content": f"Result: {result} {check}{nudge}\n\nOn screen now:\n{screen}\n\nNext action?"})
         return f"I stopped after {self.cfg.max_steps} steps without finishing."
 
     # ------------------------------------------------------------------ looking and checking

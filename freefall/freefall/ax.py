@@ -19,7 +19,7 @@ INTERACTIVE = {
     "AXSearchField", "AXCell", "AXHeading",
 }
 MAX_VISIT = 4000     # nodes looked at
-MAX_ELEMENTS = 160   # elements shown to the model
+MAX_ELEMENTS = 90    # elements shown to the model (fewer = faster thinking)
 
 
 @dataclass
@@ -71,13 +71,13 @@ def _label(el, role: str) -> str:
     for name in ("AXTitle", "AXDescription", "AXValue", "AXPlaceholderValue", "AXHelp"):
         text = _text(_attr(el, name))
         if text:
-            return text[:70]
+            return text[:50]
     if role in ("AXLink", "AXButton", "AXCell", "AXHeading", "AXMenuButton"):
         # links and buttons in web pages often keep their words in a child text element
         for child in (_attr(el, "AXChildren") or [])[:4]:
             text = _text(_attr(child, "AXValue")) or _text(_attr(child, "AXTitle"))
             if text:
-                return text[:70]
+                return text[:50]
     return ""
 
 

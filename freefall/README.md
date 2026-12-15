@@ -84,8 +84,10 @@ need, suggest a plan, and when you say "yes, put it in my calendar" she does it.
 listens for your answer automatically after she finishes speaking (a tink tells you she's listening), so you don't
 need to hold ⌥ to reply. Say "start over" to begin a new conversation.
 
-**Watch her work:** a small panel in the top-right corner shows each step as it happens (✓ done, ✗ failed), and
-whether she's listening, thinking or speaking. When she clicks something, the cursor glides to it and a blue ring
+**Watch her work:** a panel in the top-right corner shows her orb, a glowing sphere with three rings orbiting on
+different axes, and each step as it happens (✓ done, ✗ failed). The orb changes with what she's doing: calm blue
+when idle, green with flat halo rings when listening, colours cycling with rings tumbling like a gyroscope when
+thinking, teal when working, gold with upright pulsing rings when speaking. When she clicks something, the cursor glides to it and a blue ring
 flashes where it clicks. Clicks pass straight through the panel. Turn it off with `--no-panel`.
 
 **Type:** or type at the `freefall>` prompt. Each step prints the action, why, whether it worked, and how long it took.
@@ -96,11 +98,32 @@ flashes where it clicks. Clicks pass straight through the panel. Turn it off wit
 - **Typing only, no voice:** `--no-voice`
 - **A smaller, faster model:** `--model qwen3.5:4b`. Less accurate; run `ollama pull qwen3.5:4b` first.
 
+## Her voice
+
+She speaks with **Kokoro**, a free, open-source voice that runs on your Mac (it downloads ~330 MB once). Pick another
+voice in `~/.freefall/config.json`, e.g. `{"voice": "bf_emma"}`. Voices: `af_heart` (default), `af_bella`,
+`af_nicole` (American); `bf_emma`, `bf_isabella` (British). `"voice_speed": 1.1` speeds her up.
+
+**ElevenLabs (optional, off by default).** Even more natural, but it runs on ElevenLabs' servers, needs an account and
+API key, and the free plan has a monthly limit: it breaks the fully-local, no-key rule, which is why it's opt-in.
+To use it, add `{"tts": "elevenlabs"}` to the config. Freefall uses the key you already gave Jarvis (or the
+`ELEVENLABS_API_KEY` environment variable); if ElevenLabs fails (offline, out of credits) she switches to Kokoro.
+
+## Speed and memory
+
+Each step should take a few seconds on an M4. If she takes minutes, the Mac has run out of memory and is swapping to
+disk: the 9B model needs ~6.6 GB, and Jarvis (its own model, voice and speech recognition), Chrome and Freefall's
+voice add up fast on 16 GB. Freefall warns you at start-up if the model doesn't fit or another model is loaded.
+- Quit Jarvis while using Freefall, and close heavy apps.
+- Or use the lighter model: `ollama pull qwen3.5:4b`, then `{"model": "qwen3.5:4b"}` in the config.
+- A single step that takes over 90 seconds is abandoned with this advice.
+
 ## Stopping it
 
 | How | What it does |
 |---|---|
-| **⌃⌥⌘K** (Control-Option-Command-K) | Kill switch: stops the current task at once, even while typing, and stops her talking |
+| **⌃⌥⌘K** (Control-Option-Command-K) | Kill switch: stops at once, even mid-thought or mid-typing, and stops her talking and listening |
+| Hold **right ⌥** | Talking over her interrupts whatever she's doing, and she listens to you instead |
 | Move the mouse into any screen corner | Fail-safe stop for shortcuts |
 | **Ctrl+C** in Terminal | Stops the current task |
 

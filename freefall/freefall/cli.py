@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None) -> None:
         return check(cfg)
 
     inbox: queue.Queue = queue.Queue()   # ("typed" | "spoken", text) from the keyboard and the microphone
+    busy = threading.Event()             # set while she's carrying out a task
 
     # the on-screen panel of steps, and the ring that flashes where she clicks
     panel = None
@@ -53,10 +54,12 @@ def main(argv: list[str] | None = None) -> None:
         try:
             from .voice import Ears, Mouth
 
-            mouth = Mouth(cfg.voice)
+            mouth = Mouth(cfg)
             KILL.on_press.append(mouth.stop)
             def listening() -> None:
                 mouth.stop()
+                if busy.is_set():   # talking over her while she works stops what she's doing
+                    KILL.press()
                 show(status="Listening")
 
             ears = Ears(lambda text: inbox.put(("spoken", text)), cfg.speech_model, cfg.talk_key, on_start=listening)
@@ -97,8 +100,11 @@ def main(argv: list[str] | None = None) -> None:
             print("  " + n)
     print("Loading the model…", end="", flush=True)
     ff.brain.warm_up()
+    if mouth:
+        print(" her voice (first time: downloads ~330 MB)…", end="", flush=True)
+        mouth.warm_up()
     if ears:
-        print(" and speech recognition (the first time it downloads ~480 MB)…", end="", flush=True)
+        print(" and speech recognition (first time: ~480 MB)…", end="", flush=True)
         try:
             ears.warm_up()
             ears.start()
@@ -106,6 +112,11 @@ def main(argv: list[str] | None = None) -> None:
             ears = None
             print(f"\n  Voice input is off ({type(exc).__name__}: {exc}).", end="")
     print(" ready.\n")
+    if mouth and mouth.note:
+        print("  " + mouth.note)
+    memory = ff.brain.memory_note()
+    if memory:
+        print("  ⚠️  " + memory + "\n")
     if ears:
         print("Hold right ⌥ and speak, or type a task.\n")
         say("Ready when you are.")
@@ -139,11 +150,13 @@ def main(argv: list[str] | None = None) -> None:
             continue
         if kind == "spoken":
             print(f"\n🎙  {task}")
+        busy.set()
         try:
             result = ff.run(task)
         except KeyboardInterrupt:
             KILL.press()
             result = "Stopped."
+        busy.clear()
         print("→ " + result + "\n")
         spoken = re.sub(r"https?://\S+", "the page", result)
         if ff.awaiting_answer and ears:
@@ -212,9 +225,15 @@ def check(cfg: Config) -> None:
     except Exception as exc:
         line(False, "Voice: speech recognition and a microphone are available",
              f"Run: .venv/bin/pip install -r requirements.txt  ({type(exc).__name__})")
-    voices = subprocess.run(["say", "-v", "?"], capture_output=True, text=True).stdout
-    line(cfg.voice.split()[0] in voices, f"Her voice ({cfg.voice}) is installed",
-         "Pick another from: say -v '?'  and set \"voice\" in ~/.freefall/config.json")
+    try:
+        import kokoro  # noqa: F401
+        line(True, f"Her voice: Kokoro ({cfg.voice})")
+    except Exception as exc:
+        line(False, "Her voice: Kokoro", f"Run: uv pip install -r requirements.txt  ({type(exc).__name__}). Until then she uses the Mac's voice.")
+    from .brain import Brain
+
+    mem = Brain(cfg).memory_note()
+    line(not mem, "Memory: the model fits (no other big models loaded)", mem)
 
 
 if __name__ == "__main__":

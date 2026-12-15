@@ -1,8 +1,8 @@
-"""Talking to Freefall: hold right ⌥ to speak, let go to send. She answers with the Mac's own `say` voice.
+"""Talking to Freefall: hold right ⌥ to speak, let go to send. She answers out loud (Kokoro by default).
 
 - Recording: sounddevice (16 kHz mono) while the key is held.
 - Speech to text: mlx-whisper, which runs on the M4's GPU. The model (~480 MB) downloads once, then works offline.
-- Speaking: macOS `say` with a female voice (Samantha by default; set "voice" in ~/.freefall/config.json).
+- Speaking: see Mouth below.
 """
 from __future__ import annotations
 
@@ -21,24 +21,155 @@ def chime(name: str) -> None:
 
 
 class Mouth:
-    """Speaks with `say`. A new line, or the kill switch, cuts off the one before."""
+    """Her voice. Three engines, best first:
+      - "kokoro" (default): Kokoro, a free open-source voice that runs on your Mac and sounds natural.
+      - "elevenlabs" (optional, off by default): ElevenLabs over the internet. Needs your API key (the one Jarvis
+        uses is found automatically); their free plan has a monthly limit. It breaks the fully-local rule, so it's
+        opt-in only.
+      - "say": the Mac's built-in voice. Always works, sounds robotic. Used if the others fail.
+    Sentences are made one after another while the previous one plays, so long replies start quickly.
+    A new line, holding the talk key, or the kill switch cuts off whatever she's saying."""
 
-    def __init__(self, voice: str = "Samantha", rate: int = 190) -> None:
-        self.voice, self.rate, self._proc = voice, rate, None
+    def __init__(self, cfg) -> None:
+        self.cfg = cfg
+        self.engine = cfg.tts
+        self._pipe = None          # Kokoro, loaded once
+        self._stop = threading.Event()
+        self._threads: list[threading.Thread] = []
+        self._proc = None
+        self.note = ""
 
+    # ---------------------------------------------------------------- setup
+    def warm_up(self) -> None:
+        """Load Kokoro (first run downloads ~330 MB). Falls back to `say` with a note if it can't."""
+        if self.engine == "elevenlabs" and not eleven_key():
+            self.note = "ElevenLabs is selected but no API key was found; using Kokoro."
+            self.engine = "kokoro"
+        if self.engine != "kokoro":
+            return
+        try:
+            import os
+
+            os.environ.setdefault("PYTORCH_ENABLE_MPS_FALLBACK", "1")
+            from kokoro import KPipeline
+
+            self._pipe = KPipeline(lang_code="b" if self.cfg.voice.startswith("b") else "a",
+                                   repo_id="hexgrad/Kokoro-82M", device="cpu")
+            list(self._pipe("Hi.", voice=self.cfg.voice))   # first run is slow; do it now
+        except Exception as exc:
+            self.note = f"Kokoro voice unavailable ({type(exc).__name__}); using the Mac's voice."
+            self.engine = "say"
+
+    # ---------------------------------------------------------------- speaking
     def say(self, text: str, wait: bool = False) -> None:
         self.stop()
-        if not text.strip():
+        text = " ".join(text.split())
+        if not text:
             return
-        self._proc = subprocess.Popen(["say", "-v", self.voice, "-r", str(self.rate), text],
-                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self._stop = threading.Event()
+        stop = self._stop
+        target = {"kokoro": self._kokoro, "elevenlabs": self._eleven}.get(self.engine, self._say)
+        t = threading.Thread(target=target, args=(text, stop), daemon=True)
+        self._threads = [t]
+        t.start()
         if wait:
-            self._proc.wait()
+            t.join()
 
     def stop(self) -> None:
+        self._stop.set()
         if self._proc and self._proc.poll() is None:
             self._proc.terminate()
         self._proc = None
+        try:
+            import sounddevice as sd
+
+            sd.stop()
+        except Exception:
+            pass
+
+    def _say(self, text: str, stop: threading.Event) -> None:
+        if stop.is_set():
+            return
+        self._proc = subprocess.Popen(["say", "-v", self.cfg.say_voice, text], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        while self._proc and self._proc.poll() is None and not stop.is_set():
+            time.sleep(0.05)
+
+    def _kokoro(self, text: str, stop: threading.Event) -> None:
+        """Make each sentence while the previous one plays, so there are no long gaps."""
+        import queue as q
+
+        import numpy as np
+        import sounddevice as sd
+
+        chunks: q.Queue = q.Queue(maxsize=3)
+
+        def make() -> None:
+            try:
+                for _gs, _ps, audio in self._pipe(text, voice=self.cfg.voice, speed=self.cfg.voice_speed, split_pattern=r"(?<=[.!?])\s+"):
+                    if stop.is_set():
+                        break
+                    chunks.put(np.asarray(audio, dtype=np.float32))
+            except Exception:
+                pass
+            chunks.put(None)
+
+        threading.Thread(target=make, daemon=True).start()
+        while not stop.is_set():
+            audio = chunks.get()
+            if audio is None:
+                break
+            sd.play(audio, 24000)
+            while sd.get_stream().active and not stop.is_set():
+                time.sleep(0.03)
+        if stop.is_set():
+            sd.stop()
+
+    def _eleven(self, text: str, stop: threading.Event) -> None:
+        import json
+        import ssl
+        import tempfile
+        import urllib.request
+
+        try:
+            import certifi
+
+            ctx = ssl.create_default_context(cafile=certifi.where())
+        except Exception:
+            ctx = ssl.create_default_context()
+        req = urllib.request.Request(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{self.cfg.elevenlabs_voice}?output_format=mp3_44100_128",
+            data=json.dumps({"text": text, "model_id": "eleven_flash_v2_5"}).encode(),
+            headers={"xi-api-key": eleven_key(), "Content-Type": "application/json"})
+        try:
+            audio = urllib.request.urlopen(req, timeout=20, context=ctx).read()
+        except Exception:
+            # out of credits, offline, bad key: say it locally instead
+            if self._pipe is None:
+                self.engine = "kokoro"
+                self.warm_up()
+            return (self._kokoro if self._pipe is not None else self._say)(text, stop)
+        if stop.is_set():
+            return
+        with tempfile.NamedTemporaryFile(suffix=".mp3", delete=False) as f:
+            f.write(audio)
+        self._proc = subprocess.Popen(["afplay", f.name], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        while self._proc and self._proc.poll() is None and not stop.is_set():
+            time.sleep(0.05)
+
+
+def eleven_key() -> str:
+    """Your ElevenLabs key: from the environment, or the one you already gave Jarvis. Never stored by Freefall."""
+    import json
+    import os
+    from pathlib import Path
+
+    if os.environ.get("ELEVENLABS_API_KEY"):
+        return os.environ["ELEVENLABS_API_KEY"].strip()
+    jarvis = Path.home() / ".openjarvis" / "hud" / "settings.json"
+    try:
+        return str(json.loads(jarvis.read_text()).get("elevenlabs_api_key", "")).strip()
+    except Exception:
+        return ""
 
 
 class Ears:
@@ -102,6 +233,10 @@ class Ears:
         with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=block) as stream:
             while total < longest:
                 if self._held:          # you pressed the talk key instead: that recording takes over
+                    return ""
+                from .killswitch import KILL
+
+                if KILL.pressed:        # ⌃⌥⌘K: stop listening too
                     return ""
                 data, _ = stream.read(block)
                 level = float(np.sqrt(np.mean(data ** 2)))

@@ -3,6 +3,9 @@
 Two things keep a small local model reliable here:
   1. Ollama's structured output: the JSON schema in actions.OLLAMA_FORMAT constrains the reply as it's generated.
   2. Our own check (actions.parse). If a reply still fails, the error goes back to the model once to fix it.
+
+The reply is streamed, so the kill switch can stop her mid-thought instead of waiting for the model to finish,
+and a step that takes far too long (usually: the Mac is out of memory) is abandoned with an explanation.
 """
 from __future__ import annotations
 
@@ -12,6 +15,9 @@ import urllib.error
 import urllib.request
 
 from . import actions
+from .killswitch import KILL, Stopped
+
+STEP_LIMIT = 90   # seconds: a single decision taking longer than this means something's wrong (usually memory)
 
 
 class BrainError(RuntimeError):
@@ -26,15 +32,28 @@ class Brain:
         if images:  # phase 3: base64 screenshots go on the last message
             messages = messages[:-1] + [{**messages[-1], "images": images}]
         body = {
-            "model": self.cfg.model, "messages": messages, "stream": False, "think": False,
+            "model": self.cfg.model, "messages": messages, "stream": True, "think": False,
             "keep_alive": self.cfg.keep_alive, "format": actions.OLLAMA_FORMAT,
-            "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 400},
+            "options": {"temperature": 0, "num_ctx": 6144, "num_predict": 300},
         }
         req = urllib.request.Request(self.cfg.ollama_url + "/api/chat", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
+        start, parts = time.time(), []
         try:
-            with urllib.request.urlopen(req, timeout=180) as resp:
-                return json.loads(resp.read())["message"]["content"]
+            with urllib.request.urlopen(req, timeout=STEP_LIMIT) as resp:
+                for line in resp:
+                    if KILL.pressed:
+                        raise Stopped("Stopped while thinking.")
+                    if time.time() - start > STEP_LIMIT:
+                        raise BrainError(slow_note(self.cfg))
+                    if not line.strip():
+                        continue
+                    chunk = json.loads(line)
+                    if chunk.get("error"):
+                        raise BrainError(f"Ollama error: {chunk['error']}")
+                    parts.append((chunk.get("message") or {}).get("content", ""))
+                    if chunk.get("done"):
+                        break
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode(errors="replace")[:300]
             if "not found" in detail:
@@ -42,6 +61,9 @@ class Brain:
             raise BrainError(f"Ollama error: {detail}") from None
         except urllib.error.URLError:
             raise BrainError("Can't reach Ollama. Open the Ollama app (or run: ollama serve) and try again.") from None
+        except TimeoutError:
+            raise BrainError(slow_note(self.cfg)) from None
+        return "".join(parts)
 
     def decide(self, messages: list[dict], images: list[str] | None = None) -> tuple[dict, float]:
         """Ask for the next action. Returns (checked reply, seconds taken). Retries once on an invalid reply."""
@@ -60,10 +82,38 @@ class Brain:
 
     def warm_up(self) -> None:
         """Load the model now, so the first task doesn't wait for it."""
-        body = {"model": self.cfg.model, "prompt": "", "keep_alive": self.cfg.keep_alive}
+        body = {"model": self.cfg.model, "prompt": "", "keep_alive": self.cfg.keep_alive, "options": {"num_ctx": 6144}}
         req = urllib.request.Request(self.cfg.ollama_url + "/api/generate", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
             urllib.request.urlopen(req, timeout=180).read()
         except Exception:
             pass
+
+    def memory_note(self) -> str:
+        """'' if the model sits fully in the GPU's memory; otherwise why she'll be slow, and what to do."""
+        try:
+            ps = json.loads(urllib.request.urlopen(self.cfg.ollama_url + "/api/ps", timeout=4).read())
+        except Exception:
+            return ""
+        others = []
+        for m in ps.get("models", []):
+            if m.get("name") == self.cfg.model or m.get("model") == self.cfg.model:
+                size, vram = m.get("size", 0), m.get("size_vram", 0)
+                if size and vram < size * 0.95:
+                    return (f"Only {round(100 * vram / size)}% of {self.cfg.model} fits in the Mac's fast memory, so "
+                            "thinking will be very slow. " + FIX)
+            else:
+                others.append(m.get("name", "?"))
+        if others:
+            return (f"Ollama also has {', '.join(others)} loaded (probably Jarvis). Two models at once can fill 16 GB "
+                    "and slow everything down. " + FIX)
+        return ""
+
+
+FIX = ("Quit Jarvis and close heavy apps or Chrome tabs while using Freefall, or switch to the lighter model: "
+       "ollama pull qwen3.5:4b, then add \"model\": \"qwen3.5:4b\" to ~/.freefall/config.json.")
+
+
+def slow_note(cfg) -> str:
+    return (f"Thinking took over {STEP_LIMIT} seconds, which usually means the Mac has run out of memory. " + FIX)
