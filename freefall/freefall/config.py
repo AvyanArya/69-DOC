@@ -15,6 +15,7 @@ class Config:
     model: str = "qwen3.5:4b"
     ollama_url: str = "http://127.0.0.1:11434"
     keep_alive: str = "20m"        # keep the model loaded, so she answers quickly; freed after 20 idle minutes
+    prompt_mode: str = "auto"      # how the conversation is sent to Ollama: "auto" (tested once, the faster way), "chat" or "raw"
     show_cursor: bool = True       # after each step, glide the pointer to the window she just used, so you can follow
     max_steps: int = 15            # per task
     stuck_limit: int = 3           # this many failed or repeated steps in a row -> stop and ask

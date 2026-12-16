@@ -29,16 +29,23 @@ class Brain:
         self.cfg = cfg
         self.last_raw = ""     # the latest reply exactly as the model wrote it (sent back verbatim, so Ollama can reuse its work)
         self.last_stats: dict = {}     # Ollama's timings for the latest reply
+        self.mode = "chat"             # "chat" (Ollama writes out the conversation) or "raw" (we do): see speed_test
 
-    def _chat(self, messages: list[dict], images: list[str] | None = None) -> str:
-        if images:  # phase 3: base64 screenshots go on the last message
-            messages = messages[:-1] + [{**messages[-1], "images": images}]
-        body = {
-            "model": self.cfg.model, "messages": messages, "stream": True, "think": False,
-            "keep_alive": self.cfg.keep_alive, "format": actions.OLLAMA_FORMAT,
-            "options": {"temperature": 0, "num_ctx": 6144, "num_predict": 300},
-        }
-        req = urllib.request.Request(self.cfg.ollama_url + "/api/chat", data=json.dumps(body).encode(),
+    def _chat(self, messages: list[dict], images: list[str] | None = None, predict: int = 300) -> str:
+        options = {"temperature": 0, "num_ctx": 6144, "num_predict": predict}
+        if self.mode == "raw" and not images:
+            # we write the conversation out ourselves, so each request is exactly the last one plus what's new,
+            # word for word: then Ollama only has to read the new part (see render())
+            body = {"model": self.cfg.model, "prompt": render(messages), "raw": True, "stream": True,
+                    "keep_alive": self.cfg.keep_alive, "format": actions.OLLAMA_FORMAT, "options": options}
+            url = "/api/generate"
+        else:
+            if images:  # base64 screenshots go on the last message
+                messages = messages[:-1] + [{**messages[-1], "images": images}]
+            body = {"model": self.cfg.model, "messages": messages, "stream": True, "think": False,
+                    "keep_alive": self.cfg.keep_alive, "format": actions.OLLAMA_FORMAT, "options": options}
+            url = "/api/chat"
+        req = urllib.request.Request(self.cfg.ollama_url + url, data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         # The request runs in the background and this waits for it in short steps, so Escape stops her at once,
         # even while the model is still reading (before it has written a single word).
@@ -79,7 +86,10 @@ class Brain:
                 chunk = json.loads(item)
                 if chunk.get("error"):
                     raise BrainError(f"Ollama error: {chunk['error']}")
-                parts.append((chunk.get("message") or {}).get("content", ""))
+                said = chunk.get("message") or {}
+                # /api/chat puts the words in message.content; /api/generate in response (or, if Ollama took
+                # them for "thinking", in thinking)
+                parts.append(said.get("content") or chunk.get("response") or chunk.get("thinking") or "")
                 if chunk.get("done"):
                     self.last_stats = chunk      # timings: how much it read and wrote
                     break
@@ -116,22 +126,21 @@ class Brain:
             except actions.InvalidReply as exc2:
                 raise BrainError(f"The model gave an invalid reply twice ({exc2}).") from None
 
-    def warm_up(self, messages: list[dict] | None = None) -> None:
-        """Load the model now, so the first task doesn't wait for it. Given her instructions, it reads them now too,
-        and Ollama keeps that work for the next message (as long as the instructions stay the same)."""
-        if messages:
-            body = {"model": self.cfg.model, "messages": messages, "stream": False, "think": False,
-                    "keep_alive": self.cfg.keep_alive, "options": {"temperature": 0, "num_ctx": 6144, "num_predict": 1}}
-            url = "/api/chat"
-        else:
-            body = {"model": self.cfg.model, "prompt": "", "keep_alive": self.cfg.keep_alive, "options": {"num_ctx": 6144}}
-            url = "/api/generate"
-        req = urllib.request.Request(self.cfg.ollama_url + url, data=json.dumps(body).encode(),
+    def warm_up(self) -> None:
+        """Load the model now (or keep it loaded), without touching what it has already read."""
+        body = {"model": self.cfg.model, "prompt": "", "keep_alive": self.cfg.keep_alive, "options": {"num_ctx": 6144}}
+        req = urllib.request.Request(self.cfg.ollama_url + "/api/generate", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
             urllib.request.urlopen(req, timeout=180).read()
         except Exception:
             pass
+
+    def version(self) -> str:
+        try:
+            return json.loads(urllib.request.urlopen(self.cfg.ollama_url + "/api/version", timeout=4).read()).get("version", "?")
+        except Exception:
+            return "?"
 
     def pick_model(self) -> str:
         """If the configured model isn't downloaded, use another Qwen 3.5 that is. Returns a note if it switched."""
@@ -166,6 +175,39 @@ class Brain:
             return (f"Ollama also has {', '.join(others)} loaded (probably Jarvis). Two models at once can fill 16 GB "
                     "and slow everything down. " + FIX)
         return ""
+
+
+    def speed_test(self, messages: list[dict]) -> dict:
+        """Which way of sending the conversation lets this Mac's Ollama reuse what it has already read?
+        Some versions can only carry on from exactly where they stopped, so a reply written back into the
+        conversation even slightly differently from how it was first produced means reading everything again.
+        Tries both ways: read the instructions, then add one short message and time how long that takes to read."""
+        result = {}
+        for mode in ("chat", "raw"):
+            self.mode = mode
+            try:
+                first = self._chat(messages, predict=60)
+                self._chat(messages + [{"role": "assistant", "content": first},
+                                       {"role": "user", "content": "User: thanks\n\nOn screen now: (nothing new)"}], predict=1)
+                result[mode] = (self.last_stats.get("prompt_eval_duration") or 0) / 1e9
+            except Exception:
+                result[mode] = 999.0
+        self.mode = "raw" if result["raw"] < result["chat"] * 0.6 else "chat"
+        return result
+
+
+def render(messages: list[dict]) -> str:
+    """The conversation written out the way Qwen models read it (ChatML), ending where her reply begins. A past
+    reply is written exactly as she produced it, empty thinking included, so each conversation is the previous
+    one word for word, plus what's new."""
+    out = []
+    for m in messages:
+        if m["role"] == "assistant":
+            out.append(f"<|im_start|>assistant\n<think>\n\n</think>\n\n{m['content']}<|im_end|>\n")
+        else:
+            out.append(f"<|im_start|>{m['role']}\n{m['content']}<|im_end|>\n")
+    out.append("<|im_start|>assistant\n<think>\n\n</think>\n\n")
+    return "".join(out)
 
 
 FIX = ("Quit Jarvis and close heavy apps or Chrome tabs while using Freefall, or switch to the lighter model: "

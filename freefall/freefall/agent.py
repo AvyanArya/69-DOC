@@ -100,6 +100,8 @@ class Freefall:
         self.her_pointer = None         # where she left the pointer
         self.warm: list[dict] = []      # the start of a conversation, already read by the model (see warm_up)
         self.warm_note = ""
+        self.speed_note = ""
+        self.rewarmed = False           # after a long break, the fresh start has been read again (keep_warm)
 
     # ------------------------------------------------------------------ one task
     def run(self, task: str) -> str:
@@ -119,6 +121,7 @@ class Freefall:
         if time.time() - self.last_turn > 20 * 60:   # a long pause starts a new conversation...
             self.history, self.transcript = [], list(self.warm)   # ...from the start she's already read (quick)
         self.last_turn = time.time()
+        self.rewarmed = False
         quick = quick_reply(task, self.cfg.name)
         if quick:                                   # hello, thanks, the time: answered instantly, no model needed
             return quick
@@ -156,6 +159,7 @@ class Freefall:
         adds to that and is quick."""
         hello = {"role": "user", "content": "User: hi\n\n(Now: " + datetime.now().strftime("%A %d %B %Y, %H:%M") + ")"}
         self.warm_note = ""
+        self.speed_note = self._pick_mode([{"role": "system", "content": self.system()}, hello])
         for attempt in range(3):
             try:
                 if attempt:
@@ -170,11 +174,47 @@ class Freefall:
                                   f"{exc}), so your first message will be slower.")
         self.brain.warm_up()
 
+    def _pick_mode(self, messages: list[dict]) -> str:
+        """How to send the conversation to Ollama so it only reads what's new: the way that works on this Mac is
+        found once (a quick test, about 15 seconds) and remembered for this model and Ollama version."""
+        import json
+
+        from .config import HOME
+
+        if self.cfg.prompt_mode in ("chat", "raw"):
+            self.brain.mode = self.cfg.prompt_mode
+            return ""
+        path, key = HOME / "speed.json", f"{self.cfg.model} @ {self.brain.version()}"
+        try:
+            saved = json.loads(path.read_text())
+        except Exception:
+            saved = {}
+        if saved.get(key) in ("chat", "raw"):
+            self.brain.mode = saved[key]
+            return ""
+        print(" (finding the fastest way to talk to it: once, about 15 seconds)…", end="", flush=True)
+        times = self.brain.speed_test(messages)
+        saved[key] = self.brain.mode
+        try:
+            HOME.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(saved, indent=1))
+        except Exception:
+            pass
+        return (f"Speed test: reading a new message took {times['chat']:.1f}s one way and {times['raw']:.1f}s the "
+                f"other, so she'll use the {'second' if self.brain.mode == 'raw' else 'first'}.")
+
     def keep_warm(self) -> None:
-        """While you're away: have the model glance at the conversation so far (it costs nothing; it's already
-        read), which keeps it loaded and keeps that reading, so your next message after a break is still quick."""
-        talk = self.warm if time.time() - self.last_turn > 20 * 60 else self.transcript
-        self.brain.warm_up([{"role": "system", "content": self.system()}, *talk])
+        """While you're away: keep the model loaded (without disturbing what it has read). After a long break the
+        next message starts a fresh conversation, so have the model read that fresh start now, not when you speak."""
+        if time.time() - self.last_turn > 20 * 60 and self.warm and not self.rewarmed:
+            try:
+                self.brain.decide([{"role": "system", "content": self.system()}, self.warm[0]])
+                self.warm[1] = {"role": "assistant", "content": self.brain.last_raw}
+                self.rewarmed = True
+                return
+            except Exception:
+                pass
+        self.brain.warm_up()
 
     def _loop(self, task: str, messages: list[dict]) -> str:
         stuck, last_key = 0, None
@@ -398,6 +438,7 @@ def quick_reply(task: str, name: str = "Ava") -> str:
         return re.fullmatch(rf"\W*{pattern}{_NAME}{_END}", t) is not None
 
     t = re.sub(r"^(?:ok|okay)?\s*,?\s*(?:ava|eva)\b\s*,?\s*", "", t) or "hi"   # "Ava, what time is it?"
+    t = " ".join(re.sub(r"\b(?:but|um+|uh+|erm?|well|oh|anyway)\b", " ", t).split()) or "hi"   # filler words
     greet = r"(?:hi|hello|hey|hiya|yo|heya|howdy|(?:good )?(?:morning|afternoon|evening))(?: there)?"
     how = (r"(?:how are you|how are you doing|how's it going|how is it going|you okay|you alright|what's up|sup"
            r"|how's your day(?: going)?|how is your day(?: going)?)(?: today)?")

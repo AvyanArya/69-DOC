@@ -337,7 +337,7 @@ def test_greeting_and_how_are_you_together_is_instant():
     from freefall.agent import quick_reply
 
     for said in ("Morning, Ava. How are you?", "Good morning Ava, how are you doing?", "Hi Ava, how's it going?",
-                 "hey, how are you", "Morning!"):
+                 "hey, how are you", "Morning!", "Hey, but how are you?", "Um, hi Ava"):
         assert quick_reply(said), said
     assert "I'm good" in quick_reply("Morning, Ava. How are you?")
     assert not quick_reply("Morning, Ava. Open my history on YouTube")
@@ -362,3 +362,13 @@ def test_her_own_voice_is_never_heard_as_yours(monkeypatch):
     ears.mic.echo_until = 30
     assert ears.listen_once(start=0, wait_for_speech=3) == ""
     assert got == []                                  # her voice wasn't even sent to be transcribed
+
+
+def test_each_written_out_conversation_continues_the_last_word_for_word():
+    from freefall.brain import render
+
+    before = [{"role": "system", "content": "You are Ava."}, {"role": "user", "content": "User: hi"}]
+    reply = '{"thought": "greet", "action": "reply", "args": {"text": "Hi!"}, "last": true}'
+    after = before + [{"role": "assistant", "content": reply}, {"role": "user", "content": "User: open YouTube"}]
+    assert render(after).startswith(render(before) + reply)       # what Ollama already read, plus her reply
+    assert render(after).endswith("<|im_start|>assistant\n<think>\n\n</think>\n\n")
