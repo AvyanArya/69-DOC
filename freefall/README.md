@@ -95,10 +95,9 @@ need to hold ⌥ to reply. Say "start over" to begin a new conversation.
 
 **Watch her work:** when she's busy, a glass panel in the top-right corner shows her orb and each step as it happens
 (✓ done, ✗ failed). The panel is clear glass: what's behind it shows through, lightly blurred and a little more
-colourful, with only a whisper of frost and a bright thin rim, like glassmorphism on the web. (It's drawn from a picture
-of what's behind the panel, so it uses the Screen Recording permission she already has for seeing the screen; without
-it she falls back to macOS's own frosted blur.) Her text, orb and buttons follow what's behind the glass: dark on light
-backgrounds, white and glowing on dark ones. To choose another look, set `"glass"` in the config to `"liquid"` (Apple's
+colourful, with only a whisper of frost and a bright thin rim, like glassmorphism on the web. macOS draws the blur live,
+so it never lags behind what's underneath. Her text, orb and buttons follow what's behind the glass: dark on light
+backgrounds, white and glowing on dark ones (this uses the Screen Recording permission she has for seeing the screen). To choose another look, set `"glass"` in the config to `"liquid"` (Apple's
 Liquid Glass, macOS 26 and later), `"light"` (milky frosted) or `"dark"`.
 
 **Sharing the Mac:** you can keep using your Mac while she works. If you move the mouse away or switch to another app,

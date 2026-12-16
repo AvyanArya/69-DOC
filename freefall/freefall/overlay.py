@@ -149,10 +149,34 @@ def _run_panel() -> None:
     print("glass " + ("liquid" if liquid else "clear" if clear else wanted), flush=True)
 
     KEEP_FILTERS = ("blur", "saturat")       # the backdrop's blur and colour boost; not its whitening or greying
+    BLUR_RADIUS, SATURATION = 7.0, 1.6       # a light blur, so shapes behind stay clearly recognisable, and richer colour
+
+    def own_filters():
+        """A light blur and a colour boost, made the way macOS makes its own glass (so the window server draws it
+        live: no lag). None if this Mac doesn't allow it; then macOS's own blur is kept, minus its whitening."""
+        try:
+            import objc
+
+            CAFilter = objc.lookUpClass("CAFilter")
+            soft = CAFilter.filterWithType_("gaussianBlur")
+            soft.setValue_forKey_(BLUR_RADIUS, "inputRadius")
+            soft.setValue_forKey_(True, "inputNormalizeEdges")
+            vivid = CAFilter.filterWithType_("colorSaturate")
+            vivid.setValue_forKey_(SATURATION, "inputAmount")
+            return [soft, vivid]
+        except Exception:
+            return None
+
+    def is_ours(filters) -> bool:
+        try:
+            return len(filters) == 2 and float(filters[0].valueForKey_("inputRadius")) == BLUR_RADIUS
+        except Exception:
+            return False
 
     def strip_fill() -> None:
-        """Take macOS's milky fill out of the frosted glass, leaving just the blur of what's behind (clear glass).
-        The glass can rebuild its layers (e.g. when it resizes), so this runs again now and then; it's cheap."""
+        """Clear glass: take macOS's milky fill out of its frosted glass and swap its heavy blur for a light one,
+        leaving what's behind clearly visible. The glass can rebuild its layers (e.g. when it resizes), so this
+        runs again now and then; when nothing has changed it does nothing."""
         if not clear:
             return
 
@@ -164,9 +188,21 @@ def _run_panel() -> None:
                 except Exception:
                     pass
                 name = str(sub.className())
-                if "Backdrop" in name:              # the blur itself: keep it, minus any whitening filters
+                if "Backdrop" in name:              # the blur itself: a lighter one, without whitening
                     try:
                         filters = list(sub.filters() or [])
+                        if is_ours(filters):
+                            walk(sub)
+                            continue
+                        mine = own_filters()
+                        if mine:
+                            sub.setFilters_(mine)
+                            try:
+                                sub.setValue_forKey_(0.5, "scale")   # sharp enough for a light blur
+                            except Exception:
+                                pass
+                            walk(sub)
+                            continue
                         kinds = [str(f.valueForKey_("type") or f.valueForKey_("name") or "") for f in filters]
                         if kinds and all(kinds):
                             kept = [f for f, k in zip(filters, kinds) if any(w in k.lower() for w in KEEP_FILTERS)]
@@ -202,40 +238,41 @@ def _run_panel() -> None:
         G.update(LOOKS[("clear" if clear else "frosted", theme['light'])])
     choose_look()
 
-    def behind_is_light():
-        """Is what's behind the panel light or dark? Looks at a few spots of the screen under it (needs the Screen
-        Recording permission, which she has for seeing the screen). None if it can't tell."""
+    behind = {"rect": None}
+
+    def where_glass() -> None:
+        """Where the glass is on screen (top-left origin), for the thread that checks what's behind it."""
+        box, origin = blur.frame(), panel.frame().origin
+        top = NSScreen.screens()[0].frame().size.height
+        behind["rect"] = (origin.x + box.origin.x, top - (origin.y + box.origin.y + box.size.height),
+                          box.size.width, box.size.height)
+
+    def behind_is_light(rect, window):
+        """Is what's behind the glass light or dark? A small, rough picture of the screen under it (needs the
+        Screen Recording permission she has for seeing the screen). None if it can't tell."""
         try:
             import Quartz
-            from AppKit import NSBitmapImageRep
 
-            box, origin = blur.frame(), panel.frame().origin
-            top = NSScreen.screens()[0].frame().size.height
-            rect = Quartz.CGRectMake(origin.x + box.origin.x, top - (origin.y + box.origin.y + box.size.height),
-                                     box.size.width, box.size.height)
-            image = Quartz.CGWindowListCreateImage(rect, Quartz.kCGWindowListOptionOnScreenBelowWindow,
-                                                   panel.windowNumber(), Quartz.kCGWindowImageNominalResolution)
-            if image is None:
+            if not Quartz.CGPreflightScreenCaptureAccess():
                 return None
-            rep = NSBitmapImageRep.alloc().initWithCGImage_(image)
-            w, h = rep.pixelsWide(), rep.pixelsHigh()
-            if w < 2 or h < 2:
+            image = Quartz.CGWindowListCreateImage(Quartz.CGRectMake(*rect), Quartz.kCGWindowListOptionOnScreenBelowWindow,
+                                                   window, Quartz.kCGWindowImageNominalResolution)
+            brightness = brightness_of(image) if image is not None else None
+            if brightness is None:
                 return None
-            rgb = NSColorSpace.genericRGBColorSpace()
-            total, n = 0.0, 0
-            for i in range(6):
-                for j in range(6):
-                    c = rep.colorAtX_y_(int((i + 0.5) * w / 6), int((j + 0.5) * h / 6))
-                    c = c.colorUsingColorSpace_(rgb) if c is not None else None
-                    if c is not None:
-                        total += 0.299 * c.redComponent() + 0.587 * c.greenComponent() + 0.114 * c.blueComponent()
-                        n += 1
-            if not n:
-                return None
-            brightness = total / n
             return brightness > 0.45 if not theme['light'] else brightness > 0.38   # a little stickiness
         except Exception:
             return None
+
+    def watch_background() -> None:
+        """Every second and a half, off the main thread so nothing stutters: is it light or dark behind her?"""
+        window = panel.windowNumber()
+        while True:
+            _time.sleep(1.5)
+            if behind["rect"]:
+                verdict = behind_is_light(behind["rect"], window)
+                if verdict is not None and verdict != theme['light']:
+                    AppHelper.callAfter(follow_background, verdict)
 
     def _deep(c):
         """A ring colour made richer and darker, so it reads on white glass: more saturated, lower brightness."""
@@ -324,41 +361,8 @@ def _run_panel() -> None:
         sheen.setAutoresizingMask_(18)   # grows and shrinks with the glass
         blur.addSubview_(sheen)
 
-    # ---- clear glass, done by hand: a picture of what's behind the panel, lightly blurred and a little more
-    # colourful, painted under the sheen a few times a second (like glassmorphism on the web). This needs the Screen
-    # Recording permission she already has for seeing the screen; without it, macOS's own blur is used instead.
-    backdrop = None
-    behind = {"rect": None, "fps": 10.0}
-    BLUR_RADIUS, SATURATION = 6.0, 1.3       # a light blur: shapes behind stay clearly recognisable
-    if clear:
-        try:
-            import Quartz
-
-            if Quartz.CGPreflightScreenCaptureAccess():
-                # the picture covers the whole (never-moving) panel window and stays put on screen; the glass box
-                # just shows the part of it that's under the box. So when the box grows or shrinks nothing in the
-                # picture stretches or jumps: it's like moving a window over a still scene
-                backdrop = NSView.alloc().initWithFrame_(NSMakeRect(0, 0, W, H))
-                backdrop.setWantsLayer_(True)
-                backdrop.layer().setContentsGravity_("resize")
-                backdrop.setAutoresizingMask_(0)
-                backdrop.setHidden_(True)            # shown once the first picture is ready
-                blur.addSubview_positioned_relativeTo_(backdrop, -1, sheen)   # under the sheen
-        except Exception:
-            backdrop = None
-
-    def where_glass() -> None:
-        """Where the panel window is on screen (top-left origin), for the painter thread, and how often to paint."""
-        origin = panel.frame().origin
-        top = NSScreen.screens()[0].frame().size.height
-        behind["rect"] = (origin.x, top - (origin.y + H), W, H)
-        behind["fps"] = 5.0 if mode.get("mini") and not mode.get("big") else 15.0
-
     def place_glass(box) -> None:
-        """Move or resize the glass box, keeping the picture behind it fixed on screen."""
         blur.setFrame_(box)
-        if backdrop is not None:
-            backdrop.setFrame_(NSMakeRect(-box.origin.x, -box.origin.y, W, H))
 
     def brightness_of(image):
         """How light a picture is, 0 (black) to 1 (white), from a few spots on it; None if it can't tell."""
@@ -379,60 +383,6 @@ def _run_panel() -> None:
             return total / n if n else None
         except Exception:
             return None
-
-    def show_behind(image, brightness) -> None:
-        backdrop.layer().setContents_(image)
-        backdrop.setHidden_(False)
-        if adaptive and brightness is not None:
-            follow_background(brightness > (0.38 if theme['light'] else 0.45))   # a little stickiness
-
-    def give_up_on_backdrop() -> None:
-        backdrop.setHidden_(True)
-        strip_fill()
-
-    def painter() -> None:
-        """Keeps the picture behind the glass fresh (on its own thread, so the orb never stutters)."""
-        import Quartz
-
-        context = Quartz.CIContext.contextWithOptions_(None)
-        window = panel.windowNumber()
-        pad = BLUR_RADIUS * 2              # a margin round it, so the blur at the edges uses what's really there
-        fails, n = 0, 0
-        while True:
-            _time.sleep(1.0 / behind["fps"])
-            rect = behind["rect"]
-            if not rect:
-                continue
-            try:
-                x, y, w, h = rect
-                shot = Quartz.CGWindowListCreateImage(Quartz.CGRectMake(x - pad, y - pad, w + 2 * pad, h + 2 * pad),
-                                                      Quartz.kCGWindowListOptionOnScreenBelowWindow, window,
-                                                      Quartz.kCGWindowImageNominalResolution)
-                if shot is None:
-                    raise ValueError("no picture")
-                image = Quartz.CIImage.imageWithCGImage_(shot)
-                soft = Quartz.CIFilter.filterWithName_("CIGaussianBlur")
-                soft.setValue_forKey_(image.imageByClampingToExtent(), "inputImage")
-                soft.setValue_forKey_(BLUR_RADIUS, "inputRadius")
-                vivid = Quartz.CIFilter.filterWithName_("CIColorControls")
-                vivid.setValue_forKey_(soft.valueForKey_("outputImage"), "inputImage")
-                vivid.setValue_forKey_(SATURATION, "inputSaturation")
-                e = image.extent()
-                sx, sy = e.size.width / (w + 2 * pad), e.size.height / (h + 2 * pad)
-                crop = Quartz.CGRectMake(e.origin.x + pad * sx, e.origin.y + pad * sy, w * sx, h * sy)
-                picture = context.createCGImage_fromRect_(vivid.valueForKey_("outputImage"), crop)
-                if picture is None:
-                    raise ValueError("no picture")
-                n += 1
-                light_now = brightness_of(picture) if n % 15 == 1 else None   # every second or so
-                AppHelper.callAfter(show_behind, picture, light_now)
-                fails = 0
-            except Exception:
-                fails += 1
-                if fails == 3:
-                    AppHelper.callAfter(give_up_on_backdrop)
-                if fails >= 3:
-                    _time.sleep(5)
 
     def set_radius(r: float) -> None:
         radius_now[0] = r
@@ -655,6 +605,7 @@ def _run_panel() -> None:
         if x >= 1.0 and anim["timer"] is not None:
             anim["timer"].invalidate()
             anim["timer"] = None
+            strip_fill()                        # the glass may have rebuilt itself at its new size
 
     class Glider(NSView):
         def step_(self, timer):
@@ -690,10 +641,8 @@ def _run_panel() -> None:
         mode["frame"] += 1
         if mode["frame"] % 24 == 0:
             strip_fill()                                # keep the glass clear (it can rebuild its layers)
-        if backdrop is not None:
-            where_glass()                               # the painter thread paints what's behind the glass
-        elif adaptive and mode["frame"] % 36 == 18:
-            follow_background()                         # dark text on light backgrounds, white on dark ones
+        if adaptive and mode["frame"] % 12 == 0:
+            where_glass()                               # for the thread that checks what's behind the glass
         idle = orb.target == "idle"
         if idle and not mode["mini"] and not mode["paused"] and now - mode["idle_since"] > 4:
             set_mini(True)                              # shrink to the corner a few seconds after finishing
@@ -892,11 +841,9 @@ def _run_panel() -> None:
             halo_seen[0] = _time.time()
             AppHelper.callLater(1.0, hide_halo)
 
-    def follow_background(is_light=None) -> None:
+    def follow_background(is_light) -> None:
         """Match the text, orb and buttons to what's behind the glass."""
-        if is_light is None:
-            is_light = behind_is_light()
-        if is_light is None or is_light == theme['light']:
+        if is_light == theme['light']:
             return
         theme['light'] = is_light
         appearance()
@@ -927,11 +874,9 @@ def _run_panel() -> None:
     panel.orderFrontRegardless()
     strip_fill()
     AppHelper.callLater(0.3, strip_fill)                # once the glass has built its layers on screen
-    if backdrop is not None:
-        where_glass()
-        threading.Thread(target=painter, daemon=True).start()
     if adaptive:
-        AppHelper.callLater(0.5, follow_background)
+        where_glass()
+        threading.Thread(target=watch_background, daemon=True).start()
     AppHelper.runEventLoop(main=lambda argv: app.run(), installInterrupt=True)
 
 

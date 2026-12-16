@@ -158,7 +158,6 @@ def main(argv: list[str] | None = None) -> None:
         if busy.is_set():
             KILL.press()
         if command:
-            print(f"\n🎙  {command}")
             inbox.put(("spoken", command))
             return
         if not ears or hands_free.is_set():
@@ -170,7 +169,6 @@ def main(argv: list[str] | None = None) -> None:
                 show(status="Listening")
                 heard = ears.listen_once(wait_for_speech=8.0, start=start, talking=talking)
                 if heard:
-                    print(f"\n🎙  {heard}")
                     inbox.put(("spoken", heard))
             finally:
                 hands_free.clear()
@@ -197,6 +195,18 @@ def main(argv: list[str] | None = None) -> None:
         try:
             ears.warm_up()
             ears.start()
+
+            def mark_her_voice() -> None:
+                """While she talks, and for half a second after, the microphone hears her: mark it, so listening
+                never mistakes her words for yours."""
+                import time
+
+                while True:
+                    if mouth is not None and mouth.speaking():
+                        ears.mic.echo_until = ears.mic.count + 10
+                    time.sleep(0.05)
+
+            threading.Thread(target=mark_her_voice, daemon=True).start()
             if cfg.wake_word:
                 from .voice import Wake
 

@@ -235,6 +235,7 @@ class FakeMic:
 
         self.blocks = [(i, np.full(800, lv, dtype=np.float32), lv) for i, lv in enumerate(levels)]
         self.count = 0
+        self.echo_until = 0
 
     def start(self):
         pass
@@ -353,3 +354,11 @@ def test_a_long_pause_starts_again_from_what_she_has_already_read(tmp_path):
     ff.last_turn = time.time() - 3600
     ff.run("tell me a fact about owls")
     assert ff.transcript[:2] == ff.warm and "old stuff" not in str(ff.transcript)
+
+
+def test_her_own_voice_is_never_heard_as_yours(monkeypatch):
+    # she was talking for the first second (marked as her voice); then quiet: nothing was said by you
+    ears, got = _ears(monkeypatch, [0.08] * 20 + [0.002] * 400, heard="Hi, I'm Ava.")
+    ears.mic.echo_until = 30
+    assert ears.listen_once(start=0, wait_for_speech=3) == ""
+    assert got == []                                  # her voice wasn't even sent to be transcribed

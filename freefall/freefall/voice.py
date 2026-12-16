@@ -6,10 +6,13 @@
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import threading
 import time
 from typing import Callable
+
+os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")   # no "Fetching 4 files" bars in her window
 
 RATE = 16000
 SOUNDS = "/System/Library/Sounds/"
@@ -422,6 +425,7 @@ class Ears:
         self.mic.start()
         fresh = start is None
         idx = self.mic.count if fresh else max(start, self.mic.oldest())
+        idx = max(idx, self.mic.echo_until)         # never start inside her own voice
         first = idx
         if chime_on:
             chime("Tink")
@@ -442,6 +446,8 @@ class Ears:
                 continue
             for i, data, level in blocks:
                 idx = i + 1
+                if i < self.mic.echo_until:             # she was talking: that's her, not you
+                    continue
                 self._report_level(level)
                 frames.append(data)
                 floor = level if floor is None or level < floor else floor + (level - floor) * 0.005
@@ -505,12 +511,43 @@ class Ears:
 WHISPER = threading.Lock()   # the speech recogniser (MLX) must only be used by one thread at a time
 
 
+_PATHS: dict = {}      # model name -> its folder on disk
+_LOADED: dict = {}     # folder -> the loaded model, kept in memory
+
+
+def _on_disk(model: str) -> str:
+    """The model's folder on this Mac, downloading it only the first time (no checking online after that)."""
+    if os.path.isdir(model):
+        return model
+    from huggingface_hub import snapshot_download
+
+    try:
+        return snapshot_download(model, local_files_only=True)
+    except Exception:
+        return snapshot_download(model)
+
+
 def transcribe(audio, model: str, prompt: str | None = None) -> str:
-    """Speech to text, on the Mac's GPU. Calls are taken one at a time: two at once can freeze MLX."""
+    """Speech to text, on the Mac's GPU. Calls are taken one at a time: two at once can freeze MLX.
+    Both models (tiny for her name, small for what you say) stay loaded: mlx_whisper on its own keeps only the
+    last one and reloads from disk (and checks online) every time it switches, which was slow."""
     import mlx_whisper
 
     with WHISPER:
-        return mlx_whisper.transcribe(audio, path_or_hf_repo=model, language="en", initial_prompt=prompt,
+        path = _PATHS.get(model)
+        if path is None:
+            path = _PATHS[model] = _on_disk(model)
+        try:
+            import mlx.core as mx
+            from mlx_whisper.load_models import load_model
+            from mlx_whisper.transcribe import ModelHolder
+
+            if path not in _LOADED:
+                _LOADED[path] = load_model(path, dtype=mx.float16)
+            ModelHolder.model, ModelHolder.model_path = _LOADED[path], path
+        except Exception:
+            pass                                    # an older mlx_whisper: it loads the model itself
+        return mlx_whisper.transcribe(audio, path_or_hf_repo=path, language="en", initial_prompt=prompt,
                                       condition_on_previous_text=False)["text"].strip()
 
 
@@ -526,6 +563,7 @@ class Mic:
 
         self.blocks: collections.deque = collections.deque(maxlen=400)
         self.count = 0
+        self.echo_until = 0      # blocks before this one may have her own voice in them: never treat them as yours
         self.cond = threading.Condition()
         self._started = False
         self.problem = ""
