@@ -223,6 +223,8 @@ def main(argv: list[str] | None = None) -> None:
     print(" ready.\n")
     if mouth and mouth.note:
         print("  " + mouth.note)
+    if ff.warm_note:
+        print("  ⚠️  " + ff.warm_note)
     if panel and panel.glass:
         print("  Panel: " + {"liquid": "Apple's Liquid Glass", "clear": "clear glass", "light": "light frosted glass",
                              "dark": "dark frosted glass"}.get(panel.glass, panel.glass)

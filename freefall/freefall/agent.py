@@ -99,6 +99,7 @@ class Freefall:
         self.her_app = ""               # the app she's working in
         self.her_pointer = None         # where she left the pointer
         self.warm: list[dict] = []      # the start of a conversation, already read by the model (see warm_up)
+        self.warm_note = ""
 
     # ------------------------------------------------------------------ one task
     def run(self, task: str) -> str:
@@ -154,13 +155,20 @@ class Freefall:
         """Load the model and have it read her instructions now (with a first "hello"), so your first message only
         adds to that and is quick."""
         hello = {"role": "user", "content": "User: hi\n\n(Now: " + datetime.now().strftime("%A %d %B %Y, %H:%M") + ")"}
-        try:
-            self.brain.decide([{"role": "system", "content": self.system()}, hello])
-            self.transcript = [hello, {"role": "assistant", "content": self.brain.last_raw}]
-            self.warm = list(self.transcript)       # a fresh conversation starts from here, already read
-            self.last_turn = time.time()            # so the first message doesn't count as "after a long pause"
-        except Exception:
-            self.brain.warm_up()
+        self.warm_note = ""
+        for attempt in range(3):
+            try:
+                if attempt:
+                    self.brain.warm_up()            # make sure the model is loaded, then try again
+                self.brain.decide([{"role": "system", "content": self.system()}, hello])
+                self.transcript = [hello, {"role": "assistant", "content": self.brain.last_raw}]
+                self.warm = list(self.transcript)   # a fresh conversation starts from here, already read
+                self.last_turn = time.time()        # so the first message doesn't count as "after a long pause"
+                return
+            except Exception as exc:
+                self.warm_note = (f"Couldn't have the model read her instructions in advance ({type(exc).__name__}: "
+                                  f"{exc}), so your first message will be slower.")
+        self.brain.warm_up()
 
     def keep_warm(self) -> None:
         """While you're away: have the model glance at the conversation so far (it costs nothing; it's already
