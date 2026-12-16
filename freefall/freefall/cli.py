@@ -231,6 +231,17 @@ def main(argv: list[str] | None = None) -> None:
         print("→ " + ff.run(" ".join(a.task)))
         return
 
+    def keep_warm() -> None:
+        """Every 10 minutes while you're not using her, keep the model loaded and ready (see Freefall.keep_warm)."""
+        import time
+
+        while True:
+            time.sleep(600)
+            if not busy.is_set() and time.time() - ff.last_turn > 300:
+                ff.keep_warm()
+
+    threading.Thread(target=keep_warm, daemon=True).start()
+
     def keyboard_reader() -> None:
         while True:
             try:

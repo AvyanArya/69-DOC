@@ -330,3 +330,26 @@ def test_while_busy_her_name_must_be_heard_without_the_nudge(monkeypatch):
     monkeypatch.setattr(voice, "transcribe", lambda audio, model, prompt=None: "Ava, stop.")
     w._check(None, False, began=5, ended=40)
     assert calls == [("", {"start": 40})]
+
+
+def test_greeting_and_how_are_you_together_is_instant():
+    from freefall.agent import quick_reply
+
+    for said in ("Morning, Ava. How are you?", "Good morning Ava, how are you doing?", "Hi Ava, how's it going?",
+                 "hey, how are you", "Morning!"):
+        assert quick_reply(said), said
+    assert "I'm good" in quick_reply("Morning, Ava. How are you?")
+    assert not quick_reply("Morning, Ava. Open my history on YouTube")
+
+
+def test_a_long_pause_starts_again_from_what_she_has_already_read(tmp_path):
+    import time
+
+    from test_phase1 import make
+
+    ff = make(tmp_path, [{"thought": "", "action": "reply", "args": {"text": "Sure"}}], dry_run=True)
+    ff.warm = [{"role": "user", "content": "User: hi"}, {"role": "assistant", "content": "{}"}]
+    ff.transcript = ff.warm + [{"role": "user", "content": "User: old stuff"}]
+    ff.last_turn = time.time() - 3600
+    ff.run("tell me a fact about owls")
+    assert ff.transcript[:2] == ff.warm and "old stuff" not in str(ff.transcript)

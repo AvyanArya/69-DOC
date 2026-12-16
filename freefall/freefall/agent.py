@@ -98,6 +98,7 @@ class Freefall:
         self.resume = threading.Event()
         self.her_app = ""               # the app she's working in
         self.her_pointer = None         # where she left the pointer
+        self.warm: list[dict] = []      # the start of a conversation, already read by the model (see warm_up)
 
     # ------------------------------------------------------------------ one task
     def run(self, task: str) -> str:
@@ -112,10 +113,10 @@ class Freefall:
             return verdict.reason
         system = self.system()
         if re.fullmatch(r"\W*(new conversation|start over|forget (that|it|this)|never ?mind)\W*", task.lower()):
-            self.history, self.transcript = [], []
+            self.history, self.transcript = [], list(self.warm)
             return "Okay, starting fresh."
-        if time.time() - self.last_turn > 20 * 60:   # a long pause starts a new conversation
-            self.history, self.transcript = [], []
+        if time.time() - self.last_turn > 20 * 60:   # a long pause starts a new conversation...
+            self.history, self.transcript = [], list(self.warm)   # ...from the start she's already read (quick)
         self.last_turn = time.time()
         quick = quick_reply(task, self.cfg.name)
         if quick:                                   # hello, thanks, the time: answered instantly, no model needed
@@ -156,9 +157,16 @@ class Freefall:
         try:
             self.brain.decide([{"role": "system", "content": self.system()}, hello])
             self.transcript = [hello, {"role": "assistant", "content": self.brain.last_raw}]
+            self.warm = list(self.transcript)       # a fresh conversation starts from here, already read
             self.last_turn = time.time()            # so the first message doesn't count as "after a long pause"
         except Exception:
             self.brain.warm_up()
+
+    def keep_warm(self) -> None:
+        """While you're away: have the model glance at the conversation so far (it costs nothing; it's already
+        read), which keeps it loaded and keeps that reading, so your next message after a break is still quick."""
+        talk = self.warm if time.time() - self.last_turn > 20 * 60 else self.transcript
+        self.brain.warm_up([{"role": "system", "content": self.system()}, *talk])
 
     def _loop(self, task: str, messages: list[dict]) -> str:
         stuck, last_key = 0, None
@@ -175,7 +183,7 @@ class Freefall:
                 return "Stopped."
             action, args = reply["action"], reply["args"]
             target = self.elements.get(args.get("id")) if action in ("click_element", "type_into") else None
-            self.out(f"  [{step}] {action} {_short(args)}   ({secs:.1f}s to decide)  {reply['thought']}")
+            self.out(f"  [{step}] {action} {_short(args)}   ({secs:.1f}s to decide{_timing(self.brain)})  {reply['thought']}")
             if action not in actions.FINAL:
                 self.event(status="Working", step=_say_step(action, args, target, self.browser))
             messages.append({"role": "assistant", "content": getattr(self.brain, "last_raw", "") or _as_json(reply)})
@@ -382,9 +390,15 @@ def quick_reply(task: str, name: str = "Ava") -> str:
         return re.fullmatch(rf"\W*{pattern}{_NAME}{_END}", t) is not None
 
     t = re.sub(r"^(?:ok|okay)?\s*,?\s*(?:ava|eva)\b\s*,?\s*", "", t) or "hi"   # "Ava, what time is it?"
-    if said(r"(?:hi|hello|hey|hiya|yo|heya|howdy|good (?:morning|afternoon|evening))(?: there)?"):
-        return f"Good {part}! What can I do for you?" if "good" in t else "Hi! What can I do for you?"
-    if said(r"(?:how are you|how are you doing|how's it going|you okay|you alright|what's up|sup)(?: today)?"):
+    greet = r"(?:hi|hello|hey|hiya|yo|heya|howdy|(?:good )?(?:morning|afternoon|evening))(?: there)?"
+    how = (r"(?:how are you|how are you doing|how's it going|how is it going|you okay|you alright|what's up|sup"
+           r"|how's your day(?: going)?|how is your day(?: going)?)(?: today)?")
+    hello = f"Good {part}!" if re.search(r"morning|afternoon|evening", t) else "Hi!"
+    if said(greet + _NAME + r"[\s,.!]*" + how):        # "Morning, Ava. How are you?"
+        return f"{hello} I'm good, thanks. What can I do for you?"
+    if said(greet):
+        return f"{hello} What can I do for you?"
+    if said(how):
         return "I'm good, thanks for asking! What can I help with?"
     if said(r"(?:thanks|thank you|thank you so much|thanks a lot|cheers|ty)"):
         return "You're welcome!"
@@ -397,6 +411,17 @@ def quick_reply(task: str, name: str = "Ava") -> str:
     if said(r"(?:bye|goodbye|see you|see ya|good night|night)"):
         return "Bye for now! Just say my name if you need me."
     return ""
+
+
+def _timing(brain) -> str:
+    """Where the time went, from Ollama's own timings: loading the model, reading the prompt, writing the reply."""
+    st = getattr(brain, "last_stats", None) or {}
+    parts = []
+    for key, what in (("load_duration", "loading"), ("prompt_eval_duration", "reading"), ("eval_duration", "writing")):
+        secs = (st.get(key) or 0) / 1e9
+        if secs >= 0.1:
+            parts.append(f"{what} {secs:.1f}s")
+    return ": " + ", ".join(parts) if parts else ""
 
 
 def _ordinal(n: int) -> str:
