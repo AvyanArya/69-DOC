@@ -893,6 +893,108 @@
   .tc-holo{ position:absolute; inset:0; border-radius:20px; pointer-events:none; mix-blend-mode:overlay;
     background:linear-gradient(115deg, transparent 32%, rgba(255,255,255,.55) 46%, transparent 60%); background-size:260% 260%; background-position:var(--hx) 50%; }
   @media (prefers-reduced-motion: reduce){ .tcard{ transition:none; transform:none; } }
+  /* ===== Signature pieces (receipt, lanes, postcard, notebook, corkboard, binder, passport) ===== */
+  .receipt{ margin:1.5rem auto 0; max-width:420px; }
+  .rc-paper{ position:relative; background:#FBF8EF; color:#24201A; border-radius:6px 6px 0 0; padding:18px 18px 22px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:13px; box-shadow:0 22px 40px -24px rgba(0,0,0,.7);
+    -webkit-mask:linear-gradient(#000 0 0) top/100% calc(100% - 8px) no-repeat, radial-gradient(circle at 6px 0,transparent 5px,#000 5.5px) bottom/12px 8px repeat-x;
+            mask:linear-gradient(#000 0 0) top/100% calc(100% - 8px) no-repeat, radial-gradient(circle at 6px 0,transparent 5px,#000 5.5px) bottom/12px 8px repeat-x; }
+  .rc-head{ text-align:center; border-bottom:1px dashed rgba(36,32,26,.35); padding-bottom:10px; margin-bottom:8px; }
+  .rc-head b{ display:block; letter-spacing:.4em; font-size:14px; } .rc-head span{ font-size:11px; opacity:.7; }
+  .rc-list{ list-style:none; margin:0; padding:0; }
+  .rc-line{ width:100%; display:flex; align-items:baseline; gap:6px; padding:4px 4px; border-radius:4px; text-align:left; color:inherit; font:inherit; }
+  .rc-line:not(:disabled):hover, .rc-line:focus-visible{ background:rgba(139,92,246,.14); outline:none; }
+  .rc-line.strong{ font-weight:700; } .rc-l{ white-space:nowrap; }
+  .rc-dots{ flex:1; border-bottom:1px dotted rgba(36,32,26,.45); transform:translateY(-3px); }
+  .rc-cut{ border-top:2px dashed rgba(36,32,26,.4); margin:8px 0; }
+  .rc-stamp{ position:absolute; right:14px; bottom:30px; transform:rotate(-12deg); border:2.5px solid #15803D; color:#15803D; border-radius:6px;
+    padding:2px 10px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; font-size:13px; opacity:.85; animation:stampIn .25s ease-out; }
+  .rc-stamp.warn{ border-color:#B91C1C; color:#B91C1C; }
+  @keyframes stampIn{ from{ transform:rotate(-12deg) scale(1.4); opacity:0; } }
+  .rc-hint{ text-align:center; font-size:11px; color:var(--faint,#8a8799); margin-top:8px; }
+
+  .lanes{ margin:0; display:flex; flex-direction:column; gap:8px; }
+  .lane{ display:grid; grid-template-columns:minmax(0,7.5rem) minmax(0,1fr) auto; align-items:center; gap:10px; text-align:left; color:#fff;
+    padding:6px 8px; border-radius:12px; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); transition:background .2s ease-out; }
+  .lane:hover, .lane:focus-visible{ background:rgba(255,255,255,.16); outline:none; }
+  .ln-name{ font-size:12.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ln-v{ font-size:12px; text-align:right; opacity:.9; white-space:nowrap; min-width:3.4rem; }
+  .ln-track{ position:relative; height:16px; border-radius:99px; background:repeating-linear-gradient(90deg,rgba(255,255,255,.18) 0 2px,transparent 2px 14px), rgba(0,0,0,.18); }
+  .ln-band{ position:absolute; top:0; bottom:0; background:rgba(134,239,172,.35); border-radius:3px; }
+  .ln-flag{ position:absolute; top:-5px; width:2px; height:26px; background:#fff; }
+  .ln-flag::after{ content:""; position:absolute; left:2px; top:0; border-left:8px solid #FDE68A; border-top:4px solid transparent; border-bottom:4px solid transparent; }
+  .ln-runner{ position:absolute; top:50%; width:16px; height:16px; margin-left:-8px; margin-top:-8px; border-radius:50%; background:#fff; box-shadow:0 0 0 3px rgba(255,255,255,.3);
+    transition:left .3s ease-out; }
+  .lane.over .ln-runner{ background:#FCA5A5; } .lane.ok .ln-runner{ background:#86EFAC; } .lane.under .ln-runner{ background:#BAE6FD; }
+  .lanes figcaption{ font-size:11px; color:rgba(255,255,255,.8); margin-top:2px; }
+
+  .postcard{ margin:0; position:relative; display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:14px; padding:18px 18px 30px; border-radius:16px;
+    background:#FFF9EE; color:#2B2419; box-shadow:0 26px 50px -30px rgba(0,0,0,.8); transform:rotate(-1deg); }
+  .pc-msg{ border-right:1.5px solid rgba(43,36,25,.25); padding-right:14px; }
+  .pc-greet{ font-family:'Instrument Serif',Georgia,serif; font-size:22px; font-style:italic; }
+  .pc-msg p{ font-size:14px; line-height:1.6; margin:.4rem 0; } .pc-msg b{ color:#6D28D9; }
+  .pc-sign{ font-family:'Instrument Serif',Georgia,serif; font-style:italic; font-size:18px; text-align:right; }
+  .pc-side{ position:relative; min-height:150px; }
+  .pc-stamp{ position:absolute; right:0; top:0; width:76px; height:88px; display:grid; place-content:center; text-align:center; background:linear-gradient(160deg,#8B5CF6,#DB2777); color:#fff;
+    outline:2px dashed #FFF9EE; outline-offset:-5px; border-radius:4px; }
+  .pc-stamp span{ font-family:'Instrument Serif',Georgia,serif; font-size:26px; line-height:1; } .pc-stamp small{ font-size:9px; line-height:1.2; padding:0 6px; }
+  .pc-postmark{ position:absolute; right:52px; top:52px; width:62px; height:62px; border-radius:50%; border:2px solid rgba(43,36,25,.45); display:grid; place-items:center;
+    font-weight:800; letter-spacing:.08em; color:rgba(43,36,25,.6); transform:rotate(-14deg); }
+  .pc-addr{ position:absolute; left:0; right:0; bottom:4px; display:grid; gap:12px; } .pc-addr i{ height:1.5px; background:rgba(43,36,25,.3); }
+  .pc-note{ position:absolute; left:18px; bottom:8px; font-size:10.5px; color:rgba(43,36,25,.6); }
+  @media (max-width:520px){ .postcard{ grid-template-columns:1fr; } .pc-msg{ border-right:0; padding-right:0; } .pc-side{ min-height:100px; } }
+
+  .notebook{ position:relative; background:#FFFDF6; color:#2A2620; border-radius:10px; padding:16px 16px 12px 40px; font-size:13px;
+    background-image:linear-gradient(90deg,transparent 30px,rgba(220,38,38,.35) 30px 31.5px,transparent 31.5px), repeating-linear-gradient(transparent 0 23px,rgba(59,130,246,.18) 23px 24px);
+    box-shadow:0 18px 36px -24px rgba(0,0,0,.8); transform:rotate(.6deg); }
+  .notebook.compact{ transform:none; font-size:12px; margin-top:8px; }
+  .nb-pin{ position:absolute; top:-7px; left:50%; width:14px; height:14px; margin-left:-7px; border-radius:50%; background:radial-gradient(circle at 35% 35%,#FCA5A5,#DC2626); box-shadow:0 3px 6px rgba(0,0,0,.35); }
+  .nb-title{ font-family:'Instrument Serif',Georgia,serif; font-size:18px; font-style:italic; line-height:24px; }
+  .notebook ul{ list-style:none; margin:0; padding:0; } .notebook li{ display:flex; justify-content:space-between; gap:10px; line-height:24px; }
+  .notebook li span{ color:rgba(42,38,32,.75); } .nb-note{ margin:.3rem 0 0; line-height:24px; color:rgba(42,38,32,.8); }
+
+  .cork{ margin:0; position:relative; min-height:300px; overflow:hidden; border-radius:16px; padding:10px;
+    background:radial-gradient(circle at 20% 30%,rgba(255,255,255,.08) 0 1px,transparent 1.5px) 0 0/9px 9px, radial-gradient(circle at 70% 60%,rgba(0,0,0,.12) 0 1px,transparent 1.5px) 0 0/7px 7px, linear-gradient(160deg,#B7834F,#8C5A2E);
+    box-shadow:inset 0 0 0 8px #5B3A1E, inset 0 0 30px rgba(0,0,0,.35); }
+  .cork-string{ position:absolute; inset:10px; width:calc(100% - 20px); height:calc(100% - 44px); pointer-events:none; }
+  .cork-string path{ fill:none; stroke:#DC2626; stroke-width:.5; vector-effect:non-scaling-stroke; stroke-width:1.6; }
+  .polaroid{ position:absolute; width:clamp(58px,12%,100px); padding:6px 6px 4px; background:#FFFDF8; border-radius:3px; transform:rotate(var(--r)); box-shadow:0 10px 18px -8px rgba(0,0,0,.6);
+    transition:transform .2s ease-out; color:#2A2620; }
+  .polaroid:hover, .polaroid:focus-visible{ transform:rotate(0) scale(1.06); outline:2px solid #FDE68A; outline-offset:2px; z-index:2; }
+  .polaroid .pin{ position:absolute; top:-5px; left:50%; width:10px; height:10px; margin-left:-5px; border-radius:50%; background:radial-gradient(circle at 35% 35%,#93C5FD,#1D4ED8); }
+  .pol-photo{ display:grid; place-items:center; aspect-ratio:1; color:#fff; font-weight:700; font-size:15px; border-radius:2px; }
+  .pol-cap{ display:block; font-size:10px; text-align:center; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .cork-empty{ position:absolute; inset:0; display:grid; place-items:center; color:#FFF7E6; font-size:14px; text-align:center; padding:2rem; }
+  .cork figcaption{ position:absolute; left:16px; right:16px; bottom:12px; font-size:11px; color:#FFF7E6; text-shadow:0 1px 2px rgba(0,0,0,.6); }
+
+  .binder{ position:relative; border-radius:22px; padding:20px 18px 20px 46px; background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02)), #1A1828;
+    border:1px solid rgba(255,255,255,.1); }
+  .binder::before{ content:""; position:absolute; left:14px; top:24px; bottom:24px; width:16px;
+    background:radial-gradient(circle,#0B0A12 5px,rgba(255,255,255,.35) 5.5px 7px,transparent 7.5px) 50% 0/16px 80px repeat-y; }
+  .binder-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:14px; }
+  .pocket{ position:relative; border-radius:14px; padding:6px; background:rgba(255,255,255,.04); box-shadow:inset 0 0 0 1px rgba(255,255,255,.12), inset 0 -24px 30px -26px rgba(255,255,255,.25); }
+  .pocket > .lux-card{ width:100% !important; height:100%; padding:16px 12px !important; }
+  .pocket.got > .lux-card::after{ content:""; position:absolute; inset:0; pointer-events:none; border-radius:inherit;
+    background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 45%,rgba(236,72,153,.16) 52%,transparent 65%); background-size:250% 100%; background-position:100% 0; transition:background-position .6s ease-out; }
+  .pocket.got:hover > .lux-card::after{ background-position:0 0; }
+  .pocket.locked .badge-emoji{ filter:brightness(0) opacity(.55) !important; }
+  @media (max-width:520px){ .binder{ padding-left:34px; } .binder::before{ left:8px; } .binder-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } }
+
+  .passport{ margin:0; display:grid; grid-template-columns:86px minmax(0,1fr); border-radius:16px; overflow:hidden; box-shadow:0 26px 50px -30px rgba(0,0,0,.8); }
+  .pp-cover{ background:linear-gradient(180deg,#4C1D95,#312E81); color:#FDE68A; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+    font-size:10px; letter-spacing:.18em; text-transform:uppercase; text-align:center; padding:10px; }
+  .pp-crest{ width:38px; height:38px; border-radius:50%; border:2px solid #FDE68A; display:grid; place-items:center; font-family:'Instrument Serif',Georgia,serif; font-size:20px; letter-spacing:0; }
+  .pp-page{ position:relative; background:repeating-linear-gradient(135deg,#F7F2FF 0 10px,#F1EAFE 10px 20px); color:#2A2340; padding:14px; display:grid; grid-template-columns:64px minmax(0,1fr); gap:12px; }
+  .pp-photo{ width:64px; height:78px; border-radius:6px; background:linear-gradient(160deg,#8B5CF6,#DB2777); color:#fff; display:grid; place-items:center; font-weight:800; font-size:20px; }
+  .pp-data{ margin:0; display:grid; gap:4px; font-size:12px; } .pp-data dt{ font-size:9.5px; letter-spacing:.14em; text-transform:uppercase; opacity:.6; } .pp-data dd{ margin:0; font-weight:700; }
+  .pp-stamps{ grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:10px; }
+  .pp-stamp{ transform:rotate(var(--r)); border:2.5px solid var(--c); color:var(--c); border-radius:10px; padding:4px 10px; display:grid; text-align:center; line-height:1.15;
+    background:rgba(255,255,255,.5); transition:transform .2s ease-out; }
+  .pp-stamp b{ font-size:13px; } .pp-stamp small{ font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; }
+  .pp-stamp:hover, .pp-stamp:focus-visible{ transform:rotate(0) scale(1.06); outline:none; box-shadow:0 0 0 3px rgba(139,92,246,.35); }
+  .passport figcaption{ grid-column:1 / -1; font-size:11px; padding:8px 12px; background:rgba(255,255,255,.08); color:rgba(255,255,255,.85); }
+  .lanes .lane, .cork .polaroid, .passport .pp-stamp, .receipt .rc-line{ cursor:pointer; }
+  @media (prefers-reduced-motion: reduce){ .rc-stamp{ animation:none; } .ln-runner, .polaroid, .pp-stamp, .pocket.got > .lux-card::after{ transition:none; } }
 
   /* Quest board */
   .qb{ padding:14px; border-radius:22px; background:rgba(12,8,36,.24); border:1px solid rgba(255,255,255,.18); }
@@ -3696,7 +3798,7 @@ function NumberField({ id, label, value, onChange, icon, income=false }){
 }
 
 function Review(){
-  const app = useApp(); const { t } = app;
+  const app = useApp(); const { t } = app; const fmt = app.fmt;
   const [draft,setDraft]=useState({...app.expenses});
   const [bal,setBal]=useState({...app.balances});
   const [step,setStep]=useState(0);
@@ -3832,6 +3934,7 @@ function Review(){
           </>}
           {step===0 && <div className="mt-5"><Disclaimer compact/></div>}
         </div>
+        {step>0 && <MonthReceipt draft={draft} extra={extra} groups={groups} step={step} steps={stepDefs} onJump={setStep} fmt={fmt}/>}
       </div>
     </div>
     <QuizBar onBack={step>0 ? ()=>setStep(step-1) : ()=>app.nav('/onboarding')}
@@ -4531,7 +4634,8 @@ function Benchmarks(){
   const shownRows = showAll? rows : rows.slice(0,6);
   return <AppShell>
     <PageHead eyebrow="Benchmark comparison" title="How your spending compares."
-      desc="Every category measured against realistic ranges for your income and region, with the leaks worth fixing first."/>
+      desc="Every category measured against realistic ranges for your income and region, with the leaks worth fixing first."
+      art={m.hasIncome ? <RaceLanes rows={m.rows.filter(r=>!r.good && r.amount>0)} fmt={fmt} onPick={r=>{ setTab(r.g==='essentials'?'Essentials':r.g==='lifestyle'?'Lifestyle':r.g==='obligations'?'Obligations':'All'); setShowAll(true); }}/> : null}/>
     <div className="grid lg:grid-cols-3 gap-4 items-start">
       <Card className="lg:col-span-2">
         <div className="flex items-center justify-between mb-4 flex-wrap gap-2"><Eyebrow>By category</Eyebrow>
@@ -5463,6 +5567,7 @@ function WealthSimulator(){
             <Card key={l} hover={false} className="!p-4"><div className="text-xs text-muted">{l}</div>
               <div className="font-serif text-xl text-saged mt-0.5"><AnimatedNumber value={v} money/></div></Card>)}
         </div>
+        <FuturePostcard projected={proj[10]} baseline={base[10]} monthly={monthlyFreed} rate={rate} fmt={fmt} name={app.profile.name}/>
         <Card>
           <div className="flex items-center justify-between mb-2"><Eyebrow>Projected wealth (10 years)</Eyebrow><Pill tone="neutral">{scen} · {round(rate*100)}%/yr assumed</Pill></div>
           <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto">
@@ -6010,9 +6115,11 @@ function AIAssistant(){
   const prompts=['Where am I overspending?',`How can I save ${app.fmt.money(500)}/month?`,'What is an ETF?','Am I ready to invest?','Should I save, invest, or pay debt first?','Build me a monthly action plan'];
   useEffect(()=>{ endRef.current && endRef.current.scrollIntoView({behavior:reducedMotion()?'auto':'smooth', block:'nearest'}); },[msgs,typing]);
   const send=(text)=>{ const t=(text||input).trim(); if(!t) return; setInput(''); setMsgs(x=>[...x,{role:'user',text:t}]); setTyping(true);
-    setTimeout(()=>{ const r=botReply(t,m,fmt,app); setTyping(false); setMsgs(x=>[...x,{role:'bot',...r}]); }, 950+Math.random()*500); };
+    // Each answer keeps a copy of the figures Lumi read, shown as "Lumi's working".
+    setTimeout(()=>{ const r=botReply(t,m,fmt,app); setTyping(false); setMsgs(x=>[...x,{role:'bot',...r, figures:lumiFigures(m,fmt)}]); }, 950+Math.random()*500); };
   return <AppShell>
     <PageHead eyebrow="Lumi, your money assistant" title="Ask your money anything."
+      art={<LumiNotebook figures={lumiFigures(m,fmt)} note="Lumi reads these figures. Every answer below shows the ones it used."/>}
       desc="Answers built from your own figures, calm, clear, and always educational."/>
     <p className="-mt-3 mb-4 text-xs text-faint flex items-start gap-1.5"><Icon name="info" size={13} className="mt-0.5 shrink-0"/>How it works: Lumi answers using Lumera’s built-in money rules applied to the figures you entered. It is educational, not financial advice, and your questions are not sent to any outside AI service.</p>
     <Card className="!p-0 overflow-hidden flex flex-col" style={{height:'min(70vh,640px)'}}>
@@ -6020,12 +6127,12 @@ function AIAssistant(){
         <span className="grid place-items-center h-9 w-9 rounded-full bg-gradient-to-br from-gold to-goldd text-cream"><Icon name="spark" size={18}/></span>
         <div><div className="font-serif text-charcoal leading-none">Lumera Assistant</div><div className="text-[11px] text-saged flex items-center gap-1"><span className="h-1.5 w-1.5 rounded-full bg-sage"/>Educational · uses your figures</div></div>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-5 space-y-4">
+      <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-5 space-y-4" role="log" aria-live="polite" aria-label="Conversation with Lumi">
         {msgs.map((msg,i)=><div key={i} className={cx('flex', msg.role==='user'?'justify-end':'justify-start')}>
           <div className={cx('max-w-[85%] sm:max-w-[75%]', msg.role==='user'?'order-2':'')}>
             <div className={cx('rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-line anim-fadeUp', msg.role==='user'?'bg-charcoal text-cream rounded-br-md':'bg-cream border border-line text-charcoal rounded-bl-md')}>{msg.text}</div>
-            {msg.reasoning && <details className="mt-1.5 group"><summary className="list-none cursor-pointer text-[11px] text-goldd flex items-center gap-1">Show reasoning <Icon name="chevron" size={11} className="rotate-90 group-open:rotate-[270deg] transition"/></summary>
-              <div className="mt-1 text-[11px] text-muted bg-sand/60 rounded-lg px-3 py-2 leading-relaxed">{msg.reasoning}</div></details>}
+            {msg.reasoning && <details className="mt-1.5 group"><summary className="list-none cursor-pointer text-[11px] text-goldd flex items-center gap-1">Show Lumi’s working <Icon name="chevron" size={11} className="rotate-90 group-open:rotate-[270deg] transition"/></summary>
+              <LumiNotebook compact figures={msg.figures} note={String(msg.reasoning).replace(/\s*Your figures,[\s\S]*$/,'')}/></details>}
           </div>
         </div>)}
         {typing && <div className="flex justify-start"><div className="bg-cream border border-line rounded-2xl rounded-bl-md px-4 py-3.5"><span className="dot"/><span className="dot ml-1"/><span className="dot ml-1"/></div></div>}
@@ -6045,6 +6152,155 @@ function AIAssistant(){
     </Card>
     <div className="mt-3"><Disclaimer compact/></div>
   </AppShell>;
+}
+
+/* ============================================================
+   SIGNATURE PIECES: one illustrated, interactive piece per hub page,
+   drawn from the member's own figures. Each has a hover or tap hint,
+   works with the keyboard, and does not move under reduced motion.
+   ============================================================ */
+
+/* Monthly review: a till receipt that prints the month line by line.
+   Tap a line to jump to that step. Stamped "Reviewed" on the last step. */
+function MonthReceipt({ draft, extra, groups, step, steps, onJump, fmt }){
+  const tot = (g)=> sum(ITEMS.filter(i=>i.g===g && i.kind!=='income').map(i=>Number(draft[i.id])||0));
+  const income = (Number(draft.incomeNet)||0)+(Number(draft.incomeOther)||0)+(Number(draft.incomeIrregular)||0);
+  const extraBy = (b)=> sum((extra||[]).filter(x=>x.bucket===b).map(x=>Number(x.amount)||0));
+  const idxOf = (pred)=> steps.findIndex(pred);
+  const lines = [
+    ...groups.filter(g=>g.id!=='income' && g.id!=='savings').map(g=>({ k:g.id, label:g.label, v:tot(g.id) + (g.id==='essentials'?extraBy('Needs'):g.id==='lifestyle'?extraBy('Wants'):g.id==='obligations'?extraBy('Debt'):0), to:idxOf(s=>s.type==='group'&&s.g.id===g.id) })),
+    { k:'savings', label:'Saving and investing', v:tot('savings')+extraBy('Savings'), to:idxOf(s=>s.type==='savings') },
+  ];
+  const out = sum(lines.map(l=>l.v)); const left = income - out;
+  const done = step>=steps.length-1;
+  const Line = ({ label, v, to, strong, neg })=> <li>
+    <button type="button" onClick={()=>to>=0 && onJump(to)} disabled={to<0} className={cx('rc-line', strong&&'strong')}
+      aria-label={`${label}: ${fmt.money(Math.abs(v))}${neg?' short':''}${to>=0?'. Edit this step':''}`}>
+      <span className="rc-l">{label}</span><span className="rc-dots" aria-hidden="true"/><span className="rc-v tnum">{neg?'−':''}{fmt.money(Math.abs(v))}</span>
+    </button></li>;
+  return <figure className="receipt" aria-label="Your month as a receipt">
+    <div className="rc-paper">
+      <div className="rc-head"><b>LUMERA</b><span>Monthly review · {monthNow()}</span></div>
+      <ul className="rc-list">
+        <Line label="Money in" v={income} to={idxOf(s=>s.type==='group'&&s.g.id==='income')} strong/>
+        {lines.map(l=><Line key={l.k} {...l}/>)}
+      </ul>
+      <div className="rc-cut" aria-hidden="true"/>
+      <ul className="rc-list"><Line label={left<0?'Short this month':'Left over'} v={left} to={-1} strong neg={left<0}/></ul>
+      {done && <span className={cx('rc-stamp', left<0&&'warn')} aria-hidden="true">{left<0?'Check':'Reviewed'}</span>}
+    </div>
+    <figcaption className="rc-hint">Tap a line to change it.</figcaption>
+  </figure>;
+}
+
+/* Benchmarks: race lanes. Each category is a lane, the typical range is the
+   shaded stretch between two flags, and you are the runner. */
+function RaceLanes({ rows, fmt, onPick }){
+  const lanes = rows.slice().sort((a,b)=>(b.over-a.over)||(b.amount-a.amount)).slice(0,5);
+  if(!lanes.length) return null;
+  return <figure className="lanes" aria-label="Your biggest categories against the typical range">
+    {lanes.map(r=>{ const max=Math.max(r.hi*1.6, r.amount*1.08, 1); const x=(v)=>clamp(v/max*100,0,100);
+      const over=r.amount>r.hi, under=r.amount<r.lo;
+      return <button type="button" key={r.id} className={cx('lane', over?'over':under?'under':'ok')} onClick={()=>onPick && onPick(r)}
+        aria-label={`${r.label}: you ${fmt.money(r.amount)}, typical ${fmt.money(r.lo)} to ${fmt.money(r.hi)}. ${over?`${fmt.money(r.amount-r.hi)} over`:under?'below the range':'inside the range'}.`}>
+        <span className="ln-name">{r.label}</span>
+        <span className="ln-track" aria-hidden="true">
+          <span className="ln-band" style={{left:x(r.lo)+'%', width:Math.max(2,x(r.hi)-x(r.lo))+'%'}}/>
+          <span className="ln-flag" style={{left:x(r.lo)+'%'}}/><span className="ln-flag" style={{left:x(r.hi)+'%'}}/>
+          <span className="ln-runner" style={{left:x(r.amount)+'%'}}/>
+        </span>
+        <span className="ln-v tnum">{fmt.compact(r.amount)}</span>
+      </button>; })}
+    <figcaption>Shaded stretch: the typical range for your income and region (illustrative). Tap a lane to filter.</figcaption>
+  </figure>;
+}
+
+/* Wealth Simulator: a postcard from you, ten years on. Redraws as you drag.
+   The assumed return is printed on the stamp, so it is never hidden. */
+function FuturePostcard({ projected, baseline, monthly, rate, fmt, name }){
+  const year = new Date().getFullYear()+10; const gap = projected-baseline;
+  return <figure className="postcard" aria-live="polite" aria-label={`Postcard from ${year}: about ${fmt.money(projected)}.`}>
+    <div className="pc-msg">
+      <div className="pc-greet">Dear {name||'me'},</div>
+      <p>{monthly>0
+        ? <>The {fmt.money(monthly)} a month you started setting aside in {year-10} is now part of about <b className="tnum">{fmt.money(projected)}</b>. That is {fmt.money(gap)} more than if nothing had changed.</>
+        : <>On the path you are on, there is about <b className="tnum">{fmt.money(projected)}</b> here. Move a slider and I will write again.</>}</p>
+      <div className="pc-sign">Future you</div>
+    </div>
+    <div className="pc-side" aria-hidden="true">
+      <div className="pc-stamp"><span>{round(rate*100)}%</span><small>a year, assumed</small></div>
+      <div className="pc-postmark">{year}</div>
+      <div className="pc-addr"><i/><i/><i/></div>
+    </div>
+    <figcaption className="pc-note">Illustration, not a forecast. Real returns go up and down.</figcaption>
+  </figure>;
+}
+
+/* Lumi: the notebook that shows Lumi's working: the figures used. */
+function lumiFigures(m, fmt){
+  if(!m || !m.hasIncome) return [['Income','not entered yet']];
+  return [['Income', fmt.money(m.income)+' a month'], ['Spending and payments', fmt.money(m.consumption)], ['Saving and investing', fmt.money(m.savingsTotal)],
+    [m.leftover<0?'Short each month':'Left over each month', fmt.money(Math.abs(m.leftover))], ['Savings rate', round(m.savingsRate*100)+'%'],
+    ['Emergency fund', m.efMonths.toFixed(1)+' months'], ['Debt payments', round(m.debtTotal/Math.max(m.income,1)*100)+'% of income'], ['Health score', m.overall+'/100']];
+}
+function LumiNotebook({ figures, note, compact }){
+  return <div className={cx('notebook', compact&&'compact')}>
+    <span className="nb-pin" aria-hidden="true"/>
+    <div className="nb-title">Lumi’s working</div>
+    <ul>{(figures||[]).map(([l,v])=><li key={l}><span>{l}</span><b className="tnum">{v}</b></li>)}</ul>
+    {note && <p className="nb-note">{note}</p>}
+  </div>;
+}
+
+/* Community: a corkboard of recent posts, pinned as polaroids. Members you
+   are connected with are joined by string. Tap a polaroid to jump to it. */
+function Corkboard({ posts, conns }){
+  const list = (posts||[]).slice(0,6);
+  const linked = new Set((conns||[]).map(c=>c.id));
+  const spots = [[6,8,-5],[38,5,4],[70,9,-3],[18,48,3],[50,45,-4],[80,50,5]];
+  const pts = list.map((p,i)=>({ p, x:spots[i][0], y:spots[i][1], r:spots[i][2] }));
+  const strung = pts.filter(t=>t.p.mine || linked.has(t.p.author.id));
+  const go = (id)=>{ const el=document.getElementById('p'+id); if(el){ el.scrollIntoView({block:'center', behavior:reducedMotion()?'auto':'smooth'}); const a=el.closest('article'); a&&a.focus&&a.focus(); } };
+  return <figure className="cork" aria-label="Recent posts pinned to the board">
+    <svg className="cork-string" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+      {strung.slice(1).map((t,i)=><path key={i} d={`M${strung[i].x+5} ${strung[i].y+2} Q${(strung[i].x+t.x)/2+5} ${Math.max(strung[i].y,t.y)+16} ${t.x+5} ${t.y+2}`}/>)}
+    </svg>
+    {pts.length===0 && <div className="cork-empty">Nothing pinned yet. Your first post goes here.</div>}
+    {pts.map(t=><button type="button" key={t.p.id} className="polaroid" style={{left:t.x+'%', top:t.y+'%', '--r':t.r+'deg'}} onClick={()=>go(t.p.id)}
+      aria-label={`Post by ${t.p.author.name}, ${t.p.tag}. Go to the post.`}>
+      <span className="pin" aria-hidden="true"/>
+      <span className="pol-photo" style={{background:`linear-gradient(135deg,${avatarHue(t.p.author.name)},${avatarHue(t.p.author.name)}99)`}}>{initialsOf(t.p.author.name)}</span>
+      <span className="pol-cap" translate="no">{t.p.tag}</span>
+    </button>)}
+    <figcaption>Tap a photo to read the post. String joins people you are connected with.</figcaption>
+  </figure>;
+}
+
+/* Settings: your money passport. The stamps are your actual settings; tap
+   one to jump to where it is changed. */
+function MoneyPassport({ app }){
+  const L = LANGS.find(l=>l.code===app.lang)||LANGS[0]; const R = REGIONS[app.profile.region]||{};
+  const jump = (title)=>{ const h=[...document.querySelectorAll('main span.font-semibold')].find(e=>e.textContent.trim()===title);
+    const card=h&&h.closest('.lux-card, [class*="card"]'); (card||h)&&(card||h).scrollIntoView({block:'start', behavior:reducedMotion()?'auto':'smooth'}); };
+  const stamps = [
+    { t:'Region & currency', top:R.name||'Region', sub:app.profile.currency||'', c:'#F59E0B', r:-8 },
+    { t:'Language', top:L.native, sub:L.dir==='rtl'?'Right to left':'Language', c:'#3B82F6', r:6 },
+    { t:'Profile', top:'Since', sub:app.profile.joined||monthNow(), c:'#8B5CF6', r:-3 },
+  ];
+  return <figure className="passport" aria-label="Your money passport">
+    <div className="pp-cover" aria-hidden="true"><span className="pp-crest">L</span><span>Money passport</span></div>
+    <div className="pp-page">
+      <div className="pp-photo" aria-hidden="true">{initialsOf(app.profile.name||(app.user&&app.user.name)||'You')}</div>
+      <dl className="pp-data">
+        <div><dt>Name</dt><dd translate="no">{app.profile.name||'Not set'}</dd></div>
+        <div><dt>Home region</dt><dd>{R.name||'Not set'}</dd></div>
+        <div><dt>Currency</dt><dd>{app.profile.currency||'Not set'}</dd></div>
+      </dl>
+      <div className="pp-stamps">{stamps.map(s=><button type="button" key={s.t} className="pp-stamp" style={{'--c':s.c,'--r':s.r+'deg'}} onClick={()=>jump(s.t)} aria-label={`${s.t}: ${s.top} ${s.sub}. Go to this setting.`}>
+        <b>{s.top}</b><small>{s.sub}</small></button>)}</div>
+    </div>
+    <figcaption>The stamps are your settings. Tap one to change it.</figcaption>
+  </figure>;
 }
 
 /* No income yet: no score, no ratios. One message, used by every screen. */
@@ -7108,7 +7364,7 @@ function Settings(){
     <span className="grid place-items-center h-10 w-10 rounded-xl text-white shrink-0" style={{background:`linear-gradient(140deg, ${color}, ${color}AA)`, boxShadow:`0 8px 20px -8px ${color}`}}><Icon name={icon} size={18}/></span>
     <span><span className="block text-[15px] font-semibold text-charcoal">{title}</span>{desc && <span className="block text-xs text-muted">{desc}</span>}</span></div>;
   return <AppShell>
-    <PageHead eyebrow="Settings" title="Make Lumera yours." desc="Your profile, language, currency, reminders and data, in one place."/>
+    <PageHead eyebrow="Settings" title="Make Lumera yours." desc="Your profile, language, currency, reminders and data, in one place." art={<MoneyPassport app={app}/>}/>
     <div className="grid lg:grid-cols-3 gap-4">
       <div className="lg:col-span-2 space-y-4">
         <Card><Head icon="user" color="#8B5CF6" title="Profile" desc="How Lumera addresses you"/>
@@ -7777,8 +8033,10 @@ function Badges(){
       return <button key={t} onClick={()=>setFilter(t)} className={cx('chip',on&&'on')}
         style={on&&R?{background:`linear-gradient(180deg,${R.color},${R.color}CC)`,borderColor:'transparent',color:'#fff'}:undefined}>{t}</button>; })}</div>
 
-    {/* Centred rows, so a short last row sits in the middle */}
-    <div className="flex flex-wrap justify-center gap-4 stagger">
+    {/* The binder: each badge is a card in a pocket. Earned cards are foil;
+        locked ones are silhouettes that say how to earn them. */}
+    <p className="text-xs text-faint mb-2">Earned cards shine when you point at them. Locked cards show how to earn them.</p>
+    <div className="binder"><div className="binder-grid stagger">
       {shown.map(b=>{ const got=b.got; const R=RARITY[b.rar]||RARITY.Common;
         const ring = R.rainbow
           ? 'conic-gradient(from 210deg,#EC4899,#F59E0B,#22C55E,#3B82F6,#A855F7,#EC4899)'
@@ -7786,7 +8044,7 @@ function Badges(){
         // Every badge carries a thick ring in its rarity colour, earned or not,
         // so the tier reads at a glance. Earned ones glow; locked ones are
         // dimmer but stay readable rather than fading into the page.
-        return <div key={b.id} className={cx('lux-card p-5 text-center relative overflow-hidden w-full sm:w-[calc(50%-8px)] lg:w-[calc(25%-12px)]', got&&'lift')}
+        return <div key={b.id} className={cx('pocket', got?'got':'locked')}><div className={cx('lux-card p-5 text-center relative overflow-hidden', got&&'lift')}
             style={{borderColor:R.color+(got?'80':'40'), boxShadow:got?`0 0 0 1px ${R.color}44, 0 18px 44px -18px ${R.glow}`:undefined}}>
             <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5" style={{background:ring, opacity:got?1:.55}}/>
             <span aria-hidden="true" className="absolute -top-12 -right-12 h-28 w-28 rounded-full blur-2xl" style={{background:R.color+(got?'40':'1C')}}/>
@@ -7794,7 +8052,7 @@ function Badges(){
               style={{background:ring, boxShadow:got?`0 0 0 4px ${R.color}22, 0 10px 30px ${R.glow}`:`0 0 0 3px ${R.color}14`, opacity:got?1:.78}}>
               <span className="grid place-items-center h-full w-full rounded-full text-4xl relative"
                 style={{background:got?'radial-gradient(circle at 50% 35%, rgba(255,255,255,.22), rgba(20,19,30,.92) 75%)':'rgba(20,19,30,.94)'}}>
-                <span style={{filter:got?'none':'grayscale(.85) brightness(.85)'}}>{b.emoji||'🏅'}</span>
+                <span className="badge-emoji" style={{filter:got?'none':'grayscale(.85) brightness(.85)'}}>{b.emoji||'🏅'}</span>
                 {!got && <span className="absolute -bottom-1 -right-1 grid place-items-center h-7 w-7 rounded-full border-2"
                   style={{background:'#1B1A26', borderColor:R.color+'99', color:R.color}}><Icon name="lock" size={13}/></span>}
               </span>
@@ -7809,9 +8067,9 @@ function Badges(){
             <p className="text-[12px] text-muted mt-2.5 leading-relaxed min-h-[34px]">{got?b.desc:req[b.id]}</p>
             <div className="text-[10.5px] text-faint mt-2 pt-2 border-t border-line">
               {b.pct==null? 'Rarity opens up as the community grows' : `${b.pct}% of members have this`}</div>
-          </div>; })}
+          </div></div>; })}
       {!shown.length && <div className="w-full text-center text-sm text-muted py-10">No badges in this group yet.</div>}
-    </div>
+    </div></div>
 
     <div className="mt-5"><StreakRewards/></div>
   </AppShell>;
@@ -11972,7 +12230,7 @@ function PostCard({ post, onChange, onRemove }){
   const hue=avatarHue(post.author.name);
   if(!post.mine && hidden.includes(post.author.id)) return <div className="rounded-xl2 border border-dashed border-line px-4 py-3 text-xs text-muted flex items-center gap-2">
     A post from a member you’ve hidden.<button onClick={()=>toggleHidden(post.author.id)} className="underline ml-auto">Show this member again</button></div>;
-  return <article className="lux-card !p-5" aria-labelledby={'p'+post.id}>
+  return <article tabIndex={-1} className="lux-card !p-5 outline-none" aria-labelledby={'p'+post.id}>
     <div className="flex gap-3"><MemberAvatar name={post.author.name}/>
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
@@ -12148,7 +12406,8 @@ function Community(){
 
   if(demo) return <DemoCommunity/>;
   if(!server) return <AppShell>
-    <PageHead eyebrow="Community" title="Connect with the Lumera community." desc="Share what you are working on, find people on the same path, and swap opportunities."/>
+    <PageHead eyebrow="Community" title="Connect with the Lumera community." desc="Share what you are working on, find people on the same path, and swap opportunities."
+/>
     <Card hover={false} className="text-center py-12">
       <div className="mx-auto w-fit"><Mascot kind="lumera" color="#9D7CFF" size={72}/></div>
       <h2 className="font-display text-[2rem] text-charcoal mt-3">{demo?'Create an account to join in':'The community is not available here'}</h2>
@@ -12169,6 +12428,7 @@ function Community(){
         {[['Members',stats&&stats.members],['Your connections',stats&&stats.connections],['Posts',stats&&stats.posts],['Opportunities',stats&&stats.opportunities]].map(([l,n])=>
           <span key={l} className="rounded-full px-3 py-1.5 text-[12px] font-semibold" style={{background:'rgba(0,0,0,.2)'}}><b className="tnum">{n==null?'–':n}</b> {l}</span>)}
       </div>
+      {profile && Array.isArray(posts) && tab==='Feed' && <div className="mt-5"><Corkboard posts={posts} conns={conns}/></div>}
     </section>
     {profile===undefined ? <div className="space-y-3" aria-label="Loading"><div className="skeleton h-28"/><div className="skeleton h-40"/></div>
     : profile===null ? <Card hover={false} className="max-w-2xl">
