@@ -1,6 +1,6 @@
 # TEAM A NEWS — Rate Rise Bulletin: Script
 
-**Running time:** 60 seconds · **Words:** 178 (about 180 words a minute, a brisk news pace)
+**Running time:** 60 seconds · **Words:** 180 (about 180 words a minute, a brisk news pace)
 
 **Presenters**
 - **ANCHOR** — opens the bulletin, hands over, closes.
@@ -54,13 +54,13 @@ Fill in [ANCHOR NAME], [EXPLAINER NAME] and [CENTRAL BANK] before rehearsal, her
 
 **On screen:** Calculator on 200,000 over 25 years, 4.00% → 4.25%, Variable selected. Extra per month and per year in big numbers. Rule-of-thumb line, savers tile. Strap: YOUR MONEY.
 
-> **EXPLAINER:** Variable-rate borrowers feel it first: on a 200,000 mortgage, that's about 500 more a year. Fixed-rate borrowers will feel it when they remortgage, while savers gain slightly.
+> **EXPLAINER:** Variable-rate borrowers feel it first: on a 200,000 mortgage, that's about 330 more a year in repayments. Fixed-rate borrowers will feel it when they remortgage, while savers gain slightly.
 
 *Optional, if there is time:* click **Fixed** on "Fixed-rate borrowers" to show "No change until you remortgage", then click **Variable** again.
 
 **[NEXT SLIDE]** *(click on empty background, not on the calculator)*
 
-> **Accuracy note:** the calculator shows the monthly repayment going up by about **28 a month, 334 a year**. The "about 500 a year" in the script is the rough extra *interest* (0.25% × 200,000), which matches the rule-of-thumb line but not the big numbers on screen. If you want the words to match the screen, say: *"on a 200,000 mortgage, that's about 330 more a year in repayments."*
+> **Note:** "about 330 a year" matches the big extra-per-year number on screen (334). The rule-of-thumb line underneath ("≈ 500 a year in extra interest") is a separate, rougher figure for extra interest. Don't read it out.
 
 ---
 
@@ -95,9 +95,9 @@ Fill in [ANCHOR NAME], [EXPLAINER NAME] and [CENTRAL BANK] before rehearsal, her
 | 1 | ANCHOR | 43 | 12 s | fast: ~215 wpm |
 | 2 | EXPLAINER | 30 | 10 s | ~180 wpm |
 | 3 | EXPLAINER | 33 | 12 s | ~165 wpm |
-| 4 | EXPLAINER | 27 | 12 s | ~135 wpm |
+| 4 | EXPLAINER | 29 | 12 s | ~145 wpm |
 | 5 | EXPLAINER | 29 | 9 s | ~195 wpm |
 | 6 | ANCHOR | 16 | 5 s | ~190 wpm |
-| **Total** | | **178** | **60 s** | **~180 wpm** |
+| **Total** | | **180** | **60 s** | **~180 wpm** |
 
 Slide 1 is the tightest. The 2-second sting also eats into it, so the anchor will likely run over in auto-run. If that happens, change the timings in `CONFIG` to something like `[15,10,12,10,8,5]`, which still adds up to 60.
