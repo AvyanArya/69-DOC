@@ -100,50 +100,25 @@ body {
 @media (max-width: 420px) { .hero-mascot { width: 118px; } }
 /* Cards float when you point at them. */
 .rest .panel { transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s ease, border-color .3s ease; }
-.rest .panel:hover { transform: translateY(-8px); box-shadow: 0 26px 50px -24px color-mix(in srgb, var(--accent-b) 80%, transparent); border-color: color-mix(in srgb, var(--accent-b) 65%, transparent); }
+.rest .panel:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent-b) 65%, transparent); }
 .card-mascot { display: block; width: 76px; height: 76px; object-fit: contain; object-position: center 40%; margin-bottom: .6rem;
     filter: drop-shadow(0 10px 20px rgba(0,0,0,.4)); transition: transform .35s ease; }
 .panel:hover .card-mascot { transform: translateY(-4px) scale(1.06); }
-/* V24: livelier pages. Cards take turns in the world colours, each section
-   glows in its own colour, a slow aurora drifts behind the page, and a
-   mascot peeks over every section heading. */
-.rest::before {
-    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-    background:
-        radial-gradient(40vw 34vw at 16% 28%, rgba(244,114,182,.20), transparent 70%),
-        radial-gradient(42vw 36vw at 86% 60%, rgba(45,212,191,.16), transparent 70%),
-        radial-gradient(38vw 30vw at 50% 98%, rgba(251,191,36,.15), transparent 70%);
-    animation: auroraDrift 36s ease-in-out infinite alternate;
-}
-@keyframes auroraDrift { 50% { transform: translate3d(3vw,-2vh,0) scale(1.05); } 100% { transform: translate3d(-3vw,2vh,0) scale(1.02); } }
+/* Sections sit on the page background: no glow behind every section. Glow
+   is kept for the primary button and the one hero object per page. */
 .rest .section { position: relative; }
-.rest .section::before {
-    content: ""; position: absolute; inset: 4% 0 8%; z-index: -1; pointer-events: none;
-    background: radial-gradient(60% 55% at 50% 50%, color-mix(in srgb, var(--sg, #A78BFA) 22%, transparent), transparent 72%);
-}
-.rest .section:nth-of-type(4n+2)::before { --sg: #F472B6; }
-.rest .section:nth-of-type(4n+3)::before { --sg: #2DD4BF; }
-.rest .section:nth-of-type(4n+4)::before { --sg: #FBBF24; }
 .rest div.panel.lg-panel {
     --pc: #A78BFA; --accent-b: var(--pc);
     background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 32%, transparent), color-mix(in srgb, var(--pc) 8%, transparent) 72%), rgba(28,22,50,.66);
     border-color: color-mix(in srgb, var(--pc) 46%, rgba(255,255,255,.08));
-    box-shadow: inset 0 3px 0 color-mix(in srgb, var(--pc) 80%, #ffffff), 0 22px 44px -30px var(--pc);
+    box-shadow: inset 0 3px 0 color-mix(in srgb, var(--pc) 80%, #ffffff);
 }
 .rest div.panel.lg-panel:nth-child(5n+2) { --pc: #F472B6; }
 .rest div.panel.lg-panel:nth-child(5n+3) { --pc: #34D399; }
 .rest div.panel.lg-panel:nth-child(5n+4) { --pc: #FBBF24; }
 .rest div.panel.lg-panel:nth-child(5n+5) { --pc: #60A5FA; }
 .rest div.panel.lg-panel h3 { color: color-mix(in srgb, var(--pc) 50%, #ffffff); }
-.rest div.panel.lg-panel:hover { border-color: var(--pc); box-shadow: inset 0 3px 0 var(--pc), 0 30px 56px -26px var(--pc); }
-.rest .sec-head { position: relative; padding-right: 100px; }
-.sec-peek {
-    position: absolute; right: 0; top: -14px; width: 86px; height: auto; pointer-events: none;
-    filter: drop-shadow(0 14px 22px rgba(0,0,0,.45)); transform-origin: 50% 100%; animation: peekBob 5.5s ease-in-out infinite;
-}
-@keyframes peekBob { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-9px) rotate(4deg); } }
-@media (max-width: 720px) { .rest .sec-head { padding-right: 62px; } .sec-peek { width: 56px; top: -6px; } }
-@media (prefers-reduced-motion: reduce) { .rest::before, .sec-peek { animation: none; } }
+.rest div.panel.lg-panel:hover { border-color: var(--pc); box-shadow: inset 0 3px 0 var(--pc); }
 @media (max-width: 720px) {
     .page-hero { padding: 3.5rem 1.25rem .5rem; }
     .tool-list { grid-template-columns: 1fr; }
@@ -346,24 +321,19 @@ def panels(items, cols=3):
         '<div class="panel lg-panel reveal"><h3>%s</h3><p>%s</p></div>' % (t, d) for t, d in items))
 
 
-# V24: a world mascot peeks over each section heading, taking turns.
-_PEEKS = ['lumi', 'sprout', 'nova', 'sentinel', 'blaze']
-_peek_n = [0]
-
-
-def sec(eyebrow, head, grad, sub='', body=''):
-    peek = _PEEKS[_peek_n[0] % len(_PEEKS)]
-    _peek_n[0] += 1
+# Section headings are plain serif: the gradient belongs to the page hero only,
+# and mascots appear where they speak or belong, not over every heading.
+def sec(eyebrow, head, grad='', sub='', body=''):
+    title = (head + ' ' + grad).strip()
     return '''    <section class="section">
         <div class="sec-head left reveal">
-            <img class="sec-peek" src="assets/brand/''' + peek + '''.webp" alt="" aria-hidden="true">
             <div class="eyebrow">%s</div>
-            <h2 class="sec-title">%s <span class="grad">%s</span></h2>
+            <h2 class="sec-title">%s</h2>
             %s
         </div>
         %s
     </section>
-''' % (eyebrow, head, grad, ('<p class="sec-sub">%s</p>' % sub) if sub else '', body)
+''' % (eyebrow, title, ('<p class="sec-sub">%s</p>' % sub) if sub else '', body)
 
 
 # ---------------------------------------------------------------- the content
@@ -475,7 +445,7 @@ def world_deck(worlds):
                 % (w['name'], ''.join('<span>%s</span>' % t for t, _ in w['tools'])))
         card = collect_card(c, c2, w['name'], 'No. %02d / %02d' % (i + 1, len(worlds)),
                             '<img src="assets/brand/%s.webp" alt="">' % _IMG[w['key']], w['tag'],
-                            w['lede'].split('.')[0] + '.', '%d tools' % len(w['tools']), 'Coming soon', back,
+                            w['lede'].split('.')[0] + '.', '%d tools' % len(w['tools']), 'Planned', back,
                             '%s card: %s. Press to flip and see its tools.' % (w['name'], w['tag']))
         out.append('<div class="cc-slot reveal">%s<a class="cc-link" style="--c2:%s" href="%s.html">Explore %s &rarr;</a></div>'
                    % (card, c2, w['key'], w['name']))
@@ -513,8 +483,8 @@ PROBLEMS = [  # (the problem in your words, feature index in FEATURES, world)
     ("Market news goes over my head", 4, 'atlas'),
     ("None of my friends talk about money", 11, 'hub'),
 ]
-_WNAME = {'hub': 'Part of the Lumera hub', 'leaf': 'Part of Leaf', 'atlas': 'Part of Atlas (coming soon)',
-          'shield': 'Part of Shield (coming soon)', 'forge': 'Part of Forge (coming soon)'}
+_WNAME = {'hub': 'Part of the Lumera hub', 'leaf': 'Part of Leaf', 'atlas': 'Planned for Atlas',
+          'shield': 'Planned for Shield', 'forge': 'Planned for Forge'}
 
 
 def picker():
@@ -542,14 +512,14 @@ def savings_sim():
 
 
 # ---------------------------------------------------------------- the pages
-WORLD_CARD = ('<a class="panel lg-panel world-card reveal" href="{key}.html" style="text-decoration:none;color:inherit;background:linear-gradient(165deg,{c}55,{c}1A 70%),rgba(26,22,44,.7) !important;border-color:{c}AA !important;box-shadow:0 22px 44px -26px {c}">'
+WORLD_CARD = ('<a class="panel lg-panel world-card reveal" href="{key}.html" style="text-decoration:none;color:inherit;background:linear-gradient(165deg,{c}55,{c}1A 70%),rgba(26,22,44,.7) !important;border-color:{c}AA !important;box-shadow:none">'
               '<span class="wash" style="background:{c}"></span>'
               '<img class="card-mascot" src="assets/brand/{img}.webp" alt="" aria-hidden="true">'
               '<span class="tag" style="color:{c}">{tag}</span>'
               '<h3>{name}</h3><p>{blurb}</p>'
-              '<span class="link" style="color:{c}">Coming soon &middot; see what&rsquo;s planned &rarr;</span></a>')
+              '<span class="link" style="color:{c}">See what&rsquo;s planned &rarr;</span></a>')
 
-MINI_CARD = ('<a class="panel lg-panel reveal" href="{key}.html" style="text-decoration:none;color:inherit;background:linear-gradient(165deg,{c}55,{c}1A 70%),rgba(26,22,44,.7) !important;border-color:{c}AA !important;box-shadow:0 22px 44px -26px {c}">'
+MINI_CARD = ('<a class="panel lg-panel reveal" href="{key}.html" style="text-decoration:none;color:inherit;background:linear-gradient(165deg,{c}55,{c}1A 70%),rgba(26,22,44,.7) !important;border-color:{c}AA !important;box-shadow:none">'
              '<img class="card-mascot" src="assets/brand/{img}.webp" alt="" aria-hidden="true">'
              '<h3 style="color:#fff">{name}</h3><p style="color:{c};font-weight:600">{tag}</p></a>')
 
@@ -573,10 +543,10 @@ def build():
     made.append(page('worlds.html', 'The Lumera family | Lumera',
         'Four worlds, one financial life. Leaf, Atlas, Shield and Forge.',
         ('#8E7BFF', '#6E6CF6', '#EBC77A'),
-        'Four worlds,', 'coming soon',
-        'Lumera is the hub, and it is live now. These four worlds are coming soon: none of them is out yet. Here is what each one will hold.',
+        'Four worlds,', 'one family',
+        'Lumera is the hub, and it is live now. Here is what each of the other four will hold.',
         '    <section class="section tight">' + world_deck(WORLDS) + '<p class="fx-hint">Tap a card to flip it and see what that world will hold.</p></section>\n'
-        + sec('Everything in one place', 'One account,', 'every world',
+        + sec('Everything in one place', 'Sign up once, and every world opens with your figures', '',
               'Lumera is the hub in the middle. Sign up once, and your figures, streak and progress will follow you to every world as it opens.',
               orbit(WORLDS) + '<div class="fx-center">' + actions_row([('Start your 30-day review', 'app.html#/signup', True)]) + '</div>'),
         actions=[('Start free', 'app.html#/signup', True), ('Open the app', 'app.html#/login', False)]))
@@ -585,10 +555,10 @@ def build():
         others = [o for o in WORLDS if o['key'] != w['key']]
         inside = '<ul class="tool-list">' + ''.join('<li>%s</li>' % i for i in w['inside']) + '</ul>'
         body = ('    <section class="section tight">' + panels(w['tools'], 2) + '</section>\n'
-                + sec('What is inside', 'The tools', 'you get',
-                      '%s is not out yet. These are the tools it will have when it arrives.' % w['name'], inside)
-                + sec('The rest of the family', 'It does not', 'stop here',
-                      'The other three worlds are on their way too.',
+                + sec('What is inside', 'What will it have?', '',
+                      'These are the tools %s will have when it arrives.' % w['name'], inside)
+                + sec('The rest of the family', 'The other three worlds', '',
+                      'Each has its own guide, tools and colour.',
                       '<div class="grid-3">' + world_cards(others, MINI_CARD) + '</div>'))
         made.append(page('%s.html' % w['key'],
             '%s by Lumera | %s' % (w['name'], w['tag'].replace('&amp;', '&')),
@@ -602,9 +572,9 @@ def build():
         'Everything your money needs,', 'in one calm place',
         'Not another budgeting tab. A financial operating system that understands the invisible patterns behind your spending.',
         '    <section class="section tight">' + picker() + '</section>\n'
-        + sec('Try one now', 'Small habits,', 'big numbers',
+        + sec('Try one now', 'What does a small monthly amount become?', '',
               'Drag the sliders. This is a taste of the Wealth Simulator.', savings_sim())
-        + sec('Where they live', 'Split across', 'four worlds',
+        + sec('Where they live', 'Which world each tool belongs to', '',
               'Every feature belongs to a world, so the app stays calm instead of showing you all of it at once.',
               world_strip(WORLDS)),
         actions=[('Start free', 'app.html#/signup', True), ('How it works', 'how-it-works.html', False)]))
@@ -646,9 +616,9 @@ def build():
         ('#0f766e', '#14b8a6', '#5eead4'),
         'Three steps,', 'thirty days',
         'One month of ordinary behaviour is enough to tell you what is actually going on with your money. Here is the whole process.',
-        sec('Scrub through a month', 'Thirty days', 'in ten seconds',
+        sec('Scrub through a month', 'A month of spending in ten seconds', '',
             'Drag the slider or press play to follow Alex (example), a made-up user, through the month.', month_html)
-        + sec('What you get at the end', 'A plan,', 'not a chart',
+        + sec('What you get at the end', 'A score, your three biggest leaks and a plan for next month', '',
               'A score you can move, the leaks worth closing first, and the order to do them in.', envelope)
         + sec('What it never does', 'No bank login.', 'No advice.',
               'Lumera is educational. It explains and benchmarks; it never recommends a product or asks for banking credentials.',
@@ -689,7 +659,7 @@ def build():
         'Students and early-career builders who want financial understanding to be for everyone. Collect the set: every card flips.',
         '    <section class="section tight"><div class="cc-deck">' + team_cards + '</div>'
         '<div class="fx-center"><button type="button" class="fx-btn" data-fx-flipall>Flip every card</button></div></section>\n'
-        + sec('Why we are building it', 'Financial clarity,', 'made accessible',
+        + sec('Why we are building it', 'Why build another money app?', '',
               'Lumera exists to give students and early-career professionals the financial intelligence that used to be reserved for the wealthy.',
               actions_row([('Read about Lumera', 'about.html', True),
                            ('See the team in the app', 'app.html#/team', False)])),
@@ -716,7 +686,7 @@ def build():
               '<div class="reveal" style="--c:#D97706"><img src="assets/brand/blaze.webp" alt=""><span class="b-n">05</span><h3>A career head-start</h3><p>Finance careers, universities, CV lab and interview prep.</p></div>'
               '<div class="reveal" style="--c:#0D9488"><span class="b-n">06</span><h3>A community</h3><p>Connect with others on the same path and share opportunities.</p></div>'
               '</div>')
-        + sec('Who it is for', 'Built for people', 'starting out', 'Pick the one that sounds most like you.',
+        + sec('Who it is for', 'Is it for you?', '', 'Pick the one that sounds most like you.',
               '<div class="persona reveal"><div class="ps-tabs" role="tablist" aria-label="Who Lumera is for">'
               '<button type="button" class="ps-tab" role="tab" aria-selected="true" data-i="0" style="--c:#16A34A"><img src="assets/brand/sprout.webp" alt=""><b>Students</b></button>'
               '<button type="button" class="ps-tab" role="tab" aria-selected="false" tabindex="-1" data-i="1" style="--c:#D97706"><img src="assets/brand/blaze.webp" alt=""><b>Young professionals</b></button>'
@@ -734,9 +704,9 @@ def build():
     PLANS = [('Free', 'Available now', True,
               ['Monthly expense review', 'Financial health score', 'Budget &amp; savings tools', 'Subscription leak detector', 'Lumi, your money assistant']),
              ('Pro', 'Coming soon', False,
-              ['Advanced AI coach', 'Unlimited simulations', 'Full benchmark analytics', 'Monthly reports', 'Subscription &amp; debt tools']),
+              ['Deeper monthly reports', 'Unlimited simulations', 'Full benchmark breakdowns', 'Debt and subscription planners']),
              ('Premium', 'Coming soon', False,
-              ['Portfolio analytics', 'Family budgeting', 'Tax optimisation', 'Priority AI', 'Advisor-ready summaries'])]
+              ['Portfolio tracking', 'Family budgeting', 'Reports you can share with an adviser'])]
     free = PLANS[0]
     plans_html = ('<div class="plans"><div class="pass reveal"><div class="ps-k">Lumera pass &middot; %s</div><div class="ps-price">£0</div>'
                   '<div class="ps-sub">%s. Forever, no card.</div><div class="ps-cut"></div><ul>%s</ul>'
@@ -759,10 +729,10 @@ def build():
         % (' open' if i == 0 else '', q, a) for i, (q, a) in enumerate(FAQ)) + '</div>'
     made.append(page('pricing.html', 'Pricing | Lumera', 'Free today. Built for what is next.',
         ('#b45309', '#f59e0b', '#fcd34d'),
-        'Free today.', 'Built for what is next.',
+        'The review is free.', 'Paid plans come later.',
         'Everything you need for your first 30-day review costs nothing. Paid tiers arrive when the tools behind them do.',
         '    <section class="section tight">' + plans_html + '</section>\n'
-        + sec('Questions', 'Ask Lumi', 'anything', 'Tap a question and Lumi answers.', chat),
+        + sec('Questions', 'Four questions people ask before signing up', '', 'Tap one and Lumi answers.', chat),
         actions=[('Start free', 'app.html#/signup', True), ('Open the app', 'app.html#/login', False)]))
 
     # ---- legal ----

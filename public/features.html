@@ -652,6 +652,18 @@ html[data-motion="off"] .atmo .aurora, html[data-motion="off"] .atmo .grain { an
 
 .final-cta .inner { position: relative; }
 
+/* Real product screens (Alex's example month). */
+#product .sec-head { margin-bottom: 2rem; }
+.shot { margin: 0; border-radius: 22px; overflow: hidden; background: rgba(20,16,36,.7); border: 1px solid hsl(var(--foreground) / .12); }
+.shot img { display: block; width: 100%; height: auto; }
+.shot figcaption { padding: 1rem 1.2rem 1.2rem; font-size: .92rem; line-height: 1.6; color: hsl(var(--hero-sub)); }
+.shot figcaption b { color: hsl(var(--foreground)); font-weight: 600; }
+.shot-wide { max-width: 64rem; margin: 0 auto; box-shadow: 0 40px 90px -50px rgba(157,124,255,.75); }
+.sig-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 1.25rem; max-width: 64rem; margin: 1.25rem auto 0; align-items: start; }
+.sig-grid .shot:first-child img { max-width: 260px; margin: 1.4rem auto 0; border-radius: 16px; }
+.ex-tag { display: inline-block; margin-right: .35rem; padding: .12rem .5rem; border-radius: 999px; font-size: .7rem; font-weight: 700; letter-spacing: .06em;
+    background: rgba(235,199,122,.14); color: #EBC77A; border: 1px solid rgba(235,199,122,.35); vertical-align: 1px; }
+@media (max-width: 760px) { .sig-grid { grid-template-columns: 1fr; } }
 .cta-row { display: flex; flex-wrap: wrap; gap: .8rem; justify-content: center; margin-top: 2rem; }
 
 .btn-solid {
@@ -1032,7 +1044,6 @@ a.lg-panel:hover, .lg-panel.lift:hover {
     font-family: var(--font-display); font-size: 1.5rem;
     color: var(--accent); background: #0c0918;
     border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
-    box-shadow: 0 0 26px -6px var(--accent), inset 0 0 18px -10px var(--accent);
     position: relative; z-index: 1;
 }
 .flow-node h3 { font-family: var(--font-display); font-size: 1.2rem; font-weight: 500; margin-bottom: .5rem; }
@@ -1071,7 +1082,7 @@ a.lg-panel:hover, .lg-panel.lift:hover {
 .price-figure { display: flex; align-items: flex-start; gap: .3rem; margin: .6rem 0 .2rem; }
 .price-figure .zero {
     font-family: var(--font-display); font-size: 6.5rem; line-height: .85; font-weight: 400;
-    color: var(--accent); text-shadow: 0 0 40px color-mix(in srgb, var(--accent) 55%, transparent);
+    color: var(--accent);
 }
 .price-figure .per { font-size: .85rem; color: hsl(var(--foreground)/.6); margin-top: .9rem; }
 .price-hero ul { list-style: none; margin: 1.4rem 0 0; display: flex; flex-direction: column; gap: .5rem; }
@@ -1172,50 +1183,25 @@ body {
 @media (max-width: 420px) { .hero-mascot { width: 118px; } }
 /* Cards float when you point at them. */
 .rest .panel { transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s ease, border-color .3s ease; }
-.rest .panel:hover { transform: translateY(-8px); box-shadow: 0 26px 50px -24px color-mix(in srgb, var(--accent-b) 80%, transparent); border-color: color-mix(in srgb, var(--accent-b) 65%, transparent); }
+.rest .panel:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent-b) 65%, transparent); }
 .card-mascot { display: block; width: 76px; height: 76px; object-fit: contain; object-position: center 40%; margin-bottom: .6rem;
     filter: drop-shadow(0 10px 20px rgba(0,0,0,.4)); transition: transform .35s ease; }
 .panel:hover .card-mascot { transform: translateY(-4px) scale(1.06); }
-/* V24: livelier pages. Cards take turns in the world colours, each section
-   glows in its own colour, a slow aurora drifts behind the page, and a
-   mascot peeks over every section heading. */
-.rest::before {
-    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-    background:
-        radial-gradient(40vw 34vw at 16% 28%, rgba(244,114,182,.20), transparent 70%),
-        radial-gradient(42vw 36vw at 86% 60%, rgba(45,212,191,.16), transparent 70%),
-        radial-gradient(38vw 30vw at 50% 98%, rgba(251,191,36,.15), transparent 70%);
-    animation: auroraDrift 36s ease-in-out infinite alternate;
-}
-@keyframes auroraDrift { 50% { transform: translate3d(3vw,-2vh,0) scale(1.05); } 100% { transform: translate3d(-3vw,2vh,0) scale(1.02); } }
+/* Sections sit on the page background: no glow behind every section. Glow
+   is kept for the primary button and the one hero object per page. */
 .rest .section { position: relative; }
-.rest .section::before {
-    content: ""; position: absolute; inset: 4% 0 8%; z-index: -1; pointer-events: none;
-    background: radial-gradient(60% 55% at 50% 50%, color-mix(in srgb, var(--sg, #A78BFA) 22%, transparent), transparent 72%);
-}
-.rest .section:nth-of-type(4n+2)::before { --sg: #F472B6; }
-.rest .section:nth-of-type(4n+3)::before { --sg: #2DD4BF; }
-.rest .section:nth-of-type(4n+4)::before { --sg: #FBBF24; }
 .rest div.panel.lg-panel {
     --pc: #A78BFA; --accent-b: var(--pc);
     background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 32%, transparent), color-mix(in srgb, var(--pc) 8%, transparent) 72%), rgba(28,22,50,.66);
     border-color: color-mix(in srgb, var(--pc) 46%, rgba(255,255,255,.08));
-    box-shadow: inset 0 3px 0 color-mix(in srgb, var(--pc) 80%, #ffffff), 0 22px 44px -30px var(--pc);
+    box-shadow: inset 0 3px 0 color-mix(in srgb, var(--pc) 80%, #ffffff);
 }
 .rest div.panel.lg-panel:nth-child(5n+2) { --pc: #F472B6; }
 .rest div.panel.lg-panel:nth-child(5n+3) { --pc: #34D399; }
 .rest div.panel.lg-panel:nth-child(5n+4) { --pc: #FBBF24; }
 .rest div.panel.lg-panel:nth-child(5n+5) { --pc: #60A5FA; }
 .rest div.panel.lg-panel h3 { color: color-mix(in srgb, var(--pc) 50%, #ffffff); }
-.rest div.panel.lg-panel:hover { border-color: var(--pc); box-shadow: inset 0 3px 0 var(--pc), 0 30px 56px -26px var(--pc); }
-.rest .sec-head { position: relative; padding-right: 100px; }
-.sec-peek {
-    position: absolute; right: 0; top: -14px; width: 86px; height: auto; pointer-events: none;
-    filter: drop-shadow(0 14px 22px rgba(0,0,0,.45)); transform-origin: 50% 100%; animation: peekBob 5.5s ease-in-out infinite;
-}
-@keyframes peekBob { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-9px) rotate(4deg); } }
-@media (max-width: 720px) { .rest .sec-head { padding-right: 62px; } .sec-peek { width: 56px; top: -6px; } }
-@media (prefers-reduced-motion: reduce) { .rest::before, .sec-peek { animation: none; } }
+.rest div.panel.lg-panel:hover { border-color: var(--pc); box-shadow: inset 0 3px 0 var(--pc); }
 @media (max-width: 720px) {
     .page-hero { padding: 3.5rem 1.25rem .5rem; }
     .tool-list { grid-template-columns: 1fr; }
@@ -1683,12 +1669,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
                         <a class="nav-btn" href="how-it-works.html">How it works</a>
                         <a class="nav-btn" href="pricing.html">Pricing</a>
                         <a class="nav-btn" href="about.html">About</a>
-                        <a class="nav-btn" href="team.html">Our Team</a>
+                        <a class="nav-btn" href="team.html">Team</a>
                     </div>
 
                     <div class="nav-actions">
-                        <a class="nav-login" href="app.html#/login">Log In</a>
-                        <a class="hero-secondary nav-signup" href="app.html#/signup">Sign Up</a>
+                        <a class="nav-login" href="app.html#/login">Log in</a>
+                        <a class="hero-secondary nav-signup" href="app.html#/signup">Sign up</a>
                     </div>
                 </nav>
                 <div class="nav-divider"></div>
@@ -1704,21 +1690,19 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 </div>
 
 <main class="rest" id="main">
-    <section class="section tight"><div class="picker reveal"><div class="pk-chips" role="tablist" aria-label="Pick a money problem"><button type="button" class="pk-chip" role="tab" aria-selected="true" data-i="0" style="--c:#7C3AED">I don&#x27;t know what kind of spender I am</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="1" style="--c:#7C3AED">I can&#x27;t picture where my habits lead</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="2" style="--c:#7C3AED">Is my spending even normal?</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="3" style="--c:#7C3AED">I&#x27;m paying for things I forgot about</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="4" style="--c:#7C3AED">My money runs out before the month does</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="5" style="--c:#7C3AED">I have a money question and no one to ask</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="6" style="--c:#64748B">One surprise bill would wreck my month</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="7" style="--c:#64748B">I owe money and don&#x27;t know what to pay first</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="8" style="--c:#64748B">I can&#x27;t tell if I&#x27;m getting anywhere</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="9" style="--c:#2563EB">Investing feels like a closed club</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="10" style="--c:#2563EB">Market news goes over my head</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="11" style="--c:#7C3AED">None of my friends talk about money</button></div><div class="pk-out" aria-live="polite"><div class="pk-card" role="tabpanel" data-i="0" style="--c:#7C3AED"><div class="pk-kicker">The fix</div><h3>Financial Twin</h3><p>A cinematic profile of your money personality, strengths and biggest leak.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">01</span></div><div class="pk-card" role="tabpanel" data-i="1" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Wealth Simulator</h3><p>Drag a few habits and watch your 10-year future recalculate in real time.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">02</span></div><div class="pk-card" role="tabpanel" data-i="2" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Benchmark Dashboard</h3><p>See every category against realistic ranges for your region and income.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">03</span></div><div class="pk-card" role="tabpanel" data-i="3" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Subscription Detector</h3><p>Surface the quiet recurring spend draining your account.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">07</span></div><div class="pk-card" role="tabpanel" data-i="4" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Budget & Goals</h3><p>Your own categories, your own targets, and progress that updates itself.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">09</span></div><div class="pk-card" role="tabpanel" data-i="5" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Lumi, your money assistant</h3><p>Ask anything about your money and get calm, contextual answers.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">06</span></div><div class="pk-card" role="tabpanel" data-i="6" style="--c:#64748B" hidden><div class="pk-kicker">The fix</div><h3>Emergency Fund</h3><p>Know your true safety number and the fastest way to reach it.</p><span class="pk-world"><img src="assets/brand/sentinel.webp" alt="">Part of Shield (coming soon)</span><span class="pk-big" aria-hidden="true">08</span></div><div class="pk-card" role="tabpanel" data-i="7" style="--c:#64748B" hidden><div class="pk-kicker">The fix</div><h3>Debt Payoff</h3><p>Avalanche or snowball, costed on your real balances and rates.</p><span class="pk-world"><img src="assets/brand/sentinel.webp" alt="">Part of Shield (coming soon)</span><span class="pk-big" aria-hidden="true">11</span></div><div class="pk-card" role="tabpanel" data-i="8" style="--c:#64748B" hidden><div class="pk-kicker">The fix</div><h3>Net Worth</h3><p>Everything you own and owe on one line, tracked month over month.</p><span class="pk-world"><img src="assets/brand/sentinel.webp" alt="">Part of Shield (coming soon)</span><span class="pk-big" aria-hidden="true">10</span></div><div class="pk-card" role="tabpanel" data-i="9" style="--c:#2563EB" hidden><div class="pk-kicker">The fix</div><h3>Investment Guidance</h3><p>Educational pathways from emergency fund to diversified portfolio.</p><span class="pk-world"><img src="assets/brand/nova.webp" alt="">Part of Atlas (coming soon)</span><span class="pk-big" aria-hidden="true">04</span></div><div class="pk-card" role="tabpanel" data-i="10" style="--c:#2563EB" hidden><div class="pk-kicker">The fix</div><h3>Market Intelligence</h3><p>Indices, sectors and stock insights, explained for humans.</p><span class="pk-world"><img src="assets/brand/nova.webp" alt="">Part of Atlas (coming soon)</span><span class="pk-big" aria-hidden="true">05</span></div><div class="pk-card" role="tabpanel" data-i="11" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Community</h3><p>Others on the same path, and the opportunities they are sharing.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">12</span></div></div></div></section>
+    <section class="section tight"><div class="picker reveal"><div class="pk-chips" role="tablist" aria-label="Pick a money problem"><button type="button" class="pk-chip" role="tab" aria-selected="true" data-i="0" style="--c:#7C3AED">I don&#x27;t know what kind of spender I am</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="1" style="--c:#7C3AED">I can&#x27;t picture where my habits lead</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="2" style="--c:#7C3AED">Is my spending even normal?</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="3" style="--c:#7C3AED">I&#x27;m paying for things I forgot about</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="4" style="--c:#7C3AED">My money runs out before the month does</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="5" style="--c:#7C3AED">I have a money question and no one to ask</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="6" style="--c:#64748B">One surprise bill would wreck my month</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="7" style="--c:#64748B">I owe money and don&#x27;t know what to pay first</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="8" style="--c:#64748B">I can&#x27;t tell if I&#x27;m getting anywhere</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="9" style="--c:#2563EB">Investing feels like a closed club</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="10" style="--c:#2563EB">Market news goes over my head</button><button type="button" class="pk-chip" role="tab" aria-selected="false" data-i="11" style="--c:#7C3AED">None of my friends talk about money</button></div><div class="pk-out" aria-live="polite"><div class="pk-card" role="tabpanel" data-i="0" style="--c:#7C3AED"><div class="pk-kicker">The fix</div><h3>Financial Twin</h3><p>A cinematic profile of your money personality, strengths and biggest leak.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">01</span></div><div class="pk-card" role="tabpanel" data-i="1" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Wealth Simulator</h3><p>Drag a few habits and watch your 10-year future recalculate in real time.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">02</span></div><div class="pk-card" role="tabpanel" data-i="2" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Benchmark Dashboard</h3><p>See every category against realistic ranges for your region and income.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">03</span></div><div class="pk-card" role="tabpanel" data-i="3" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Subscription Detector</h3><p>Surface the quiet recurring spend draining your account.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">07</span></div><div class="pk-card" role="tabpanel" data-i="4" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Budget & Goals</h3><p>Your own categories, your own targets, and progress that updates itself.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">09</span></div><div class="pk-card" role="tabpanel" data-i="5" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Lumi, your money assistant</h3><p>Ask anything about your money and get calm, contextual answers.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">06</span></div><div class="pk-card" role="tabpanel" data-i="6" style="--c:#64748B" hidden><div class="pk-kicker">The fix</div><h3>Emergency Fund</h3><p>Know your true safety number and the fastest way to reach it.</p><span class="pk-world"><img src="assets/brand/sentinel.webp" alt="">Planned for Shield</span><span class="pk-big" aria-hidden="true">08</span></div><div class="pk-card" role="tabpanel" data-i="7" style="--c:#64748B" hidden><div class="pk-kicker">The fix</div><h3>Debt Payoff</h3><p>Avalanche or snowball, costed on your real balances and rates.</p><span class="pk-world"><img src="assets/brand/sentinel.webp" alt="">Planned for Shield</span><span class="pk-big" aria-hidden="true">11</span></div><div class="pk-card" role="tabpanel" data-i="8" style="--c:#64748B" hidden><div class="pk-kicker">The fix</div><h3>Net Worth</h3><p>Everything you own and owe on one line, tracked month over month.</p><span class="pk-world"><img src="assets/brand/sentinel.webp" alt="">Planned for Shield</span><span class="pk-big" aria-hidden="true">10</span></div><div class="pk-card" role="tabpanel" data-i="9" style="--c:#2563EB" hidden><div class="pk-kicker">The fix</div><h3>Investment Guidance</h3><p>Educational pathways from emergency fund to diversified portfolio.</p><span class="pk-world"><img src="assets/brand/nova.webp" alt="">Planned for Atlas</span><span class="pk-big" aria-hidden="true">04</span></div><div class="pk-card" role="tabpanel" data-i="10" style="--c:#2563EB" hidden><div class="pk-kicker">The fix</div><h3>Market Intelligence</h3><p>Indices, sectors and stock insights, explained for humans.</p><span class="pk-world"><img src="assets/brand/nova.webp" alt="">Planned for Atlas</span><span class="pk-big" aria-hidden="true">05</span></div><div class="pk-card" role="tabpanel" data-i="11" style="--c:#7C3AED" hidden><div class="pk-kicker">The fix</div><h3>Community</h3><p>Others on the same path, and the opportunities they are sharing.</p><span class="pk-world"><img src="assets/brand/lumi.webp" alt="">Part of the Lumera hub</span><span class="pk-big" aria-hidden="true">12</span></div></div></div></section>
     <section class="section">
         <div class="sec-head left reveal">
-            <img class="sec-peek" src="assets/brand/blaze.webp" alt="" aria-hidden="true">
             <div class="eyebrow">Try one now</div>
-            <h2 class="sec-title">Small habits, <span class="grad">big numbers</span></h2>
+            <h2 class="sec-title">What does a small monthly amount become?</h2>
             <p class="sec-sub">Drag the sliders. This is a taste of the Wealth Simulator.</p>
         </div>
         <div class="sim reveal"><div><label>Put aside each month <output data-o="m">£150</output><input type="range" min="10" max="1000" step="10" value="150" data-k="m" aria-label="Amount each month"></label><label>For <output data-o="y">10 years</output><input type="range" min="1" max="40" value="10" data-k="y" aria-label="Number of years"></label><p style="margin:0;font-size:1rem;line-height:1.5">Growth adds <b data-o="gap" style="color:#FDE68A">£5,293</b> on top of what you put in.</p></div><div class="sim-bars" aria-live="polite"><div class="sim-bar cash"><i></i><b data-o="cash">£18,000</b><small>Kept as cash</small></div><div class="sim-bar grow"><i></i><b data-o="grow">£23,293</b><small>Growing at 5% a year</small></div></div><p class="sim-note">An illustration at a steady 5% a year, not a forecast or advice. Real returns go up and down. The Wealth Simulator in the app uses your own figures.</p></div>
     </section>
     <section class="section">
         <div class="sec-head left reveal">
-            <img class="sec-peek" src="assets/brand/lumi.webp" alt="" aria-hidden="true">
             <div class="eyebrow">Where they live</div>
-            <h2 class="sec-title">Split across <span class="grad">four worlds</span></h2>
+            <h2 class="sec-title">Which world each tool belongs to</h2>
             <p class="sec-sub">Every feature belongs to a world, so the app stays calm instead of showing you all of it at once.</p>
         </div>
         <div class="wstrip"><a class="reveal" href="leaf.html" style="--c:#16A34A"><img src="assets/brand/sprout.webp" alt=""><span><b>Leaf</b><small>Learn &amp; grow</small></span></a><a class="reveal" href="atlas.html" style="--c:#2563EB"><img src="assets/brand/nova.webp" alt=""><span><b>Atlas</b><small>Markets &amp; investing</small></span></a><a class="reveal" href="shield.html" style="--c:#64748B"><img src="assets/brand/sentinel.webp" alt=""><span><b>Shield</b><small>Protect &amp; plan</small></span></a><a class="reveal" href="forge.html" style="--c:#D97706"><img src="assets/brand/blaze.webp" alt=""><span><b>Forge</b><small>Career &amp; income</small></span></a></div>

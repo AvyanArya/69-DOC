@@ -652,6 +652,18 @@ html[data-motion="off"] .atmo .aurora, html[data-motion="off"] .atmo .grain { an
 
 .final-cta .inner { position: relative; }
 
+/* Real product screens (Alex's example month). */
+#product .sec-head { margin-bottom: 2rem; }
+.shot { margin: 0; border-radius: 22px; overflow: hidden; background: rgba(20,16,36,.7); border: 1px solid hsl(var(--foreground) / .12); }
+.shot img { display: block; width: 100%; height: auto; }
+.shot figcaption { padding: 1rem 1.2rem 1.2rem; font-size: .92rem; line-height: 1.6; color: hsl(var(--hero-sub)); }
+.shot figcaption b { color: hsl(var(--foreground)); font-weight: 600; }
+.shot-wide { max-width: 64rem; margin: 0 auto; box-shadow: 0 40px 90px -50px rgba(157,124,255,.75); }
+.sig-grid { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 1.25rem; max-width: 64rem; margin: 1.25rem auto 0; align-items: start; }
+.sig-grid .shot:first-child img { max-width: 260px; margin: 1.4rem auto 0; border-radius: 16px; }
+.ex-tag { display: inline-block; margin-right: .35rem; padding: .12rem .5rem; border-radius: 999px; font-size: .7rem; font-weight: 700; letter-spacing: .06em;
+    background: rgba(235,199,122,.14); color: #EBC77A; border: 1px solid rgba(235,199,122,.35); vertical-align: 1px; }
+@media (max-width: 760px) { .sig-grid { grid-template-columns: 1fr; } }
 .cta-row { display: flex; flex-wrap: wrap; gap: .8rem; justify-content: center; margin-top: 2rem; }
 
 .btn-solid {
@@ -1032,7 +1044,6 @@ a.lg-panel:hover, .lg-panel.lift:hover {
     font-family: var(--font-display); font-size: 1.5rem;
     color: var(--accent); background: #0c0918;
     border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
-    box-shadow: 0 0 26px -6px var(--accent), inset 0 0 18px -10px var(--accent);
     position: relative; z-index: 1;
 }
 .flow-node h3 { font-family: var(--font-display); font-size: 1.2rem; font-weight: 500; margin-bottom: .5rem; }
@@ -1071,7 +1082,7 @@ a.lg-panel:hover, .lg-panel.lift:hover {
 .price-figure { display: flex; align-items: flex-start; gap: .3rem; margin: .6rem 0 .2rem; }
 .price-figure .zero {
     font-family: var(--font-display); font-size: 6.5rem; line-height: .85; font-weight: 400;
-    color: var(--accent); text-shadow: 0 0 40px color-mix(in srgb, var(--accent) 55%, transparent);
+    color: var(--accent);
 }
 .price-figure .per { font-size: .85rem; color: hsl(var(--foreground)/.6); margin-top: .9rem; }
 .price-hero ul { list-style: none; margin: 1.4rem 0 0; display: flex; flex-direction: column; gap: .5rem; }
@@ -1172,50 +1183,25 @@ body {
 @media (max-width: 420px) { .hero-mascot { width: 118px; } }
 /* Cards float when you point at them. */
 .rest .panel { transition: transform .35s cubic-bezier(.22,1,.36,1), box-shadow .35s ease, border-color .3s ease; }
-.rest .panel:hover { transform: translateY(-8px); box-shadow: 0 26px 50px -24px color-mix(in srgb, var(--accent-b) 80%, transparent); border-color: color-mix(in srgb, var(--accent-b) 65%, transparent); }
+.rest .panel:hover { transform: translateY(-4px); border-color: color-mix(in srgb, var(--accent-b) 65%, transparent); }
 .card-mascot { display: block; width: 76px; height: 76px; object-fit: contain; object-position: center 40%; margin-bottom: .6rem;
     filter: drop-shadow(0 10px 20px rgba(0,0,0,.4)); transition: transform .35s ease; }
 .panel:hover .card-mascot { transform: translateY(-4px) scale(1.06); }
-/* V24: livelier pages. Cards take turns in the world colours, each section
-   glows in its own colour, a slow aurora drifts behind the page, and a
-   mascot peeks over every section heading. */
-.rest::before {
-    content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-    background:
-        radial-gradient(40vw 34vw at 16% 28%, rgba(244,114,182,.20), transparent 70%),
-        radial-gradient(42vw 36vw at 86% 60%, rgba(45,212,191,.16), transparent 70%),
-        radial-gradient(38vw 30vw at 50% 98%, rgba(251,191,36,.15), transparent 70%);
-    animation: auroraDrift 36s ease-in-out infinite alternate;
-}
-@keyframes auroraDrift { 50% { transform: translate3d(3vw,-2vh,0) scale(1.05); } 100% { transform: translate3d(-3vw,2vh,0) scale(1.02); } }
+/* Sections sit on the page background: no glow behind every section. Glow
+   is kept for the primary button and the one hero object per page. */
 .rest .section { position: relative; }
-.rest .section::before {
-    content: ""; position: absolute; inset: 4% 0 8%; z-index: -1; pointer-events: none;
-    background: radial-gradient(60% 55% at 50% 50%, color-mix(in srgb, var(--sg, #A78BFA) 22%, transparent), transparent 72%);
-}
-.rest .section:nth-of-type(4n+2)::before { --sg: #F472B6; }
-.rest .section:nth-of-type(4n+3)::before { --sg: #2DD4BF; }
-.rest .section:nth-of-type(4n+4)::before { --sg: #FBBF24; }
 .rest div.panel.lg-panel {
     --pc: #A78BFA; --accent-b: var(--pc);
     background: linear-gradient(160deg, color-mix(in srgb, var(--pc) 32%, transparent), color-mix(in srgb, var(--pc) 8%, transparent) 72%), rgba(28,22,50,.66);
     border-color: color-mix(in srgb, var(--pc) 46%, rgba(255,255,255,.08));
-    box-shadow: inset 0 3px 0 color-mix(in srgb, var(--pc) 80%, #ffffff), 0 22px 44px -30px var(--pc);
+    box-shadow: inset 0 3px 0 color-mix(in srgb, var(--pc) 80%, #ffffff);
 }
 .rest div.panel.lg-panel:nth-child(5n+2) { --pc: #F472B6; }
 .rest div.panel.lg-panel:nth-child(5n+3) { --pc: #34D399; }
 .rest div.panel.lg-panel:nth-child(5n+4) { --pc: #FBBF24; }
 .rest div.panel.lg-panel:nth-child(5n+5) { --pc: #60A5FA; }
 .rest div.panel.lg-panel h3 { color: color-mix(in srgb, var(--pc) 50%, #ffffff); }
-.rest div.panel.lg-panel:hover { border-color: var(--pc); box-shadow: inset 0 3px 0 var(--pc), 0 30px 56px -26px var(--pc); }
-.rest .sec-head { position: relative; padding-right: 100px; }
-.sec-peek {
-    position: absolute; right: 0; top: -14px; width: 86px; height: auto; pointer-events: none;
-    filter: drop-shadow(0 14px 22px rgba(0,0,0,.45)); transform-origin: 50% 100%; animation: peekBob 5.5s ease-in-out infinite;
-}
-@keyframes peekBob { 0%,100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-9px) rotate(4deg); } }
-@media (max-width: 720px) { .rest .sec-head { padding-right: 62px; } .sec-peek { width: 56px; top: -6px; } }
-@media (prefers-reduced-motion: reduce) { .rest::before, .sec-peek { animation: none; } }
+.rest div.panel.lg-panel:hover { border-color: var(--pc); box-shadow: inset 0 3px 0 var(--pc); }
 @media (max-width: 720px) {
     .page-hero { padding: 3.5rem 1.25rem .5rem; }
     .tool-list { grid-template-columns: 1fr; }
@@ -1683,12 +1669,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
                         <a class="nav-btn" href="how-it-works.html">How it works</a>
                         <a class="nav-btn" href="pricing.html">Pricing</a>
                         <a class="nav-btn" href="about.html">About</a>
-                        <a class="nav-btn" href="team.html">Our Team</a>
+                        <a class="nav-btn" href="team.html">Team</a>
                     </div>
 
                     <div class="nav-actions">
-                        <a class="nav-login" href="app.html#/login">Log In</a>
-                        <a class="hero-secondary nav-signup" href="app.html#/signup">Sign Up</a>
+                        <a class="nav-login" href="app.html#/login">Log in</a>
+                        <a class="hero-secondary nav-signup" href="app.html#/signup">Sign up</a>
                     </div>
                 </nav>
                 <div class="nav-divider"></div>
@@ -1707,9 +1693,8 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     <section class="section tight"><div class="cc-deck"><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Avyan Arya, Founder &amp; CEO. Press to flip and read more." style="--c:#7C3AED;--c2:#F0ABFC"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Avyan Arya</span><span class="cc-num">No. 01</span></span><span class="cc-art photo"><img src="assets/team/avyan-arya.webp" alt="" loading="lazy"></span><span class="cc-type">Founder &amp; CEO</span><span class="cc-chips"><span>Ambitious</span><span>Curious</span><span>Collaborative</span></span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Avyan Arya</span><span class="cc-scroll"><span class="cc-quote">&ldquo;In the future, I want to build a legacy that outlives me.&rdquo;</span><span class="cc-p"><b>Why Lumera:</b> Helping my mum with finances and my sister with her future career made me think: why not make this guidance accessible to everyone? Someone had to do it.</span><span class="cc-p"><b>Into:</b> MUN · Boxing · Cars · Perfumes · Watches · Aspiring private banker</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Ernie Engmann, Operations &amp; Executive Associate. Press to flip and read more." style="--c:#DB2777;--c2:#FBCFE8"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Ernie Engmann</span><span class="cc-num">No. 02</span></span><span class="cc-art photo"><img src="assets/team/ernie-engmann.webp" alt="" loading="lazy"></span><span class="cc-type">Operations &amp; Executive Associate</span><span class="cc-chips"><span>Helpful</span><span>Driven</span><span>Reliable</span></span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Ernie Engmann</span><span class="cc-scroll"><span class="cc-quote">&ldquo;In the future, I want to live in a small boat by the beach.&rdquo;</span><span class="cc-p"><b>Why Lumera:</b> I like Lumera because it helps target a very large real-life problem within young people.</span><span class="cc-p"><b>Into:</b> Music · Football · Cooking · Hanging out with friends · Future doctor</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Alaya Ahmad, Outreach &amp; Marketing Associate. Press to flip and read more." style="--c:#2563EB;--c2:#93C5FD"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Alaya Ahmad</span><span class="cc-num">No. 03</span></span><span class="cc-art photo"><img src="assets/team/alaya-ahmad.webp" alt="" loading="lazy"></span><span class="cc-type">Outreach &amp; Marketing Associate</span><span class="cc-chips"><span>Creative</span><span>Passionate</span><span>Dedicated</span></span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Alaya Ahmad</span><span class="cc-scroll"><span class="cc-quote">&ldquo;In the future, I want to work in motorsport.&rdquo;</span><span class="cc-p"><b>Into:</b> Formula 1 · Music · Watching movies · Reading · Future psychologist</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="William Iantorno, Outreach &amp; Marketing Associate. Press to flip and read more." style="--c:#16A34A;--c2:#86EFAC"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">William Iantorno</span><span class="cc-num">No. 04</span></span><span class="cc-art photo"><img src="assets/team/william-iantorno.webp" alt="" loading="lazy"></span><span class="cc-type">Outreach &amp; Marketing Associate</span><span class="cc-chips"><span>Innovative</span><span>Curious</span><span>Ambitious</span></span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">William Iantorno</span><span class="cc-scroll"><span class="cc-quote">&ldquo;In the future, I want to publish my own book.&rdquo;</span><span class="cc-p"><b>Into:</b> Reading · Writing · History · Gaming · Lawyer · Author</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Reaan Verma, UI &amp; UX Designer. Press to flip and read more." style="--c:#D97706;--c2:#FCD34D"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Reaan Verma</span><span class="cc-num">No. 05</span></span><span class="cc-art"><span class="initials">RV</span></span><span class="cc-type">UI &amp; UX Designer</span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Reaan Verma</span><span class="cc-scroll"><span class="cc-p">More about Reaan soon.</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Jonathan Jebin Thomas, UI &amp; UX Designer. Press to flip and read more." style="--c:#0D9488;--c2:#5EEAD4"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Jonathan Jebin Thomas</span><span class="cc-num">No. 06</span></span><span class="cc-art"><span class="initials">JJ</span></span><span class="cc-type">UI &amp; UX Designer</span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Jonathan Jebin Thomas</span><span class="cc-scroll"><span class="cc-p">More about Jonathan soon.</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Aarav Raney, UI &amp; UX Designer. Press to flip and read more." style="--c:#C026D3;--c2:#F5D0FE"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Aarav Raney</span><span class="cc-num">No. 07</span></span><span class="cc-art"><span class="initials">AR</span></span><span class="cc-type">UI &amp; UX Designer</span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Aarav Raney</span><span class="cc-scroll"><span class="cc-p">More about Aarav soon.</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Rishit Dhanak, Market Research Associate. Press to flip and read more." style="--c:#E11D48;--c2:#FECDD3"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Rishit Dhanak</span><span class="cc-num">No. 08</span></span><span class="cc-art photo"><img src="assets/team/rishit-dhanak.webp" alt="" loading="lazy"></span><span class="cc-type">Market Research Associate</span><span class="cc-chips"><span>Motivated</span><span>Innovative</span><span>Adaptable</span></span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Rishit Dhanak</span><span class="cc-scroll"><span class="cc-quote">&ldquo;In the future, I want to be a trillionaire.&rdquo;</span><span class="cc-p"><b>Why Lumera:</b> I like how Lumera is integrating AI to make finance more accessible and easy to understand.</span><span class="cc-p"><b>Into:</b> Lifting · Padel · Private equity · Markets</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Zafar Masud, Market Research Associate. Press to flip and read more." style="--c:#7C3AED;--c2:#F0ABFC"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Zafar Masud</span><span class="cc-num">No. 09</span></span><span class="cc-art photo"><img src="assets/team/zafar-masud.webp" alt="" loading="lazy"></span><span class="cc-type">Market Research Associate</span><span class="cc-chips"><span>Aspiring</span><span>Resourceful</span><span>Dependable</span></span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Zafar Masud</span><span class="cc-scroll"><span class="cc-quote">&ldquo;In the future, I want to own a bookstore in central London.&rdquo;</span><span class="cc-p"><b>Why Lumera:</b> I like Lumera because it’s inclusive of everyone, regardless of gender, race, or age, meaning that people aren’t shut out of financial services; we actually get a real bridge into them.</span><span class="cc-p"><b>Into:</b> Investment banking &amp; strategy · Rugby · Tennis · Tracking the markets</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Muhammad Suleman, Growth &amp; Strategy Associate. Press to flip and read more." style="--c:#DB2777;--c2:#FBCFE8"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Muhammad Suleman</span><span class="cc-num">No. 10</span></span><span class="cc-art photo"><img src="assets/team/muhammad-suleman.webp" alt="" loading="lazy"></span><span class="cc-type">Growth &amp; Strategy Associate</span><span class="cc-chips"><span>Ambitious</span><span>Curious</span><span>Strategic</span></span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Muhammad Suleman</span><span class="cc-scroll"><span class="cc-quote">&ldquo;In the future, I want to continue exploring new ideas and opportunities.&rdquo;</span><span class="cc-p"><b>Into:</b> Finance · Engineering &amp; strategy · Consulting · Business · Solving complex problems</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Zaid Qadri, Growth &amp; Strategy Associate. Press to flip and read more." style="--c:#2563EB;--c2:#93C5FD"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Zaid Qadri</span><span class="cc-num">No. 11</span></span><span class="cc-art photo"><img src="assets/team/zaid-qadri.webp" alt="" loading="lazy"></span><span class="cc-type">Growth &amp; Strategy Associate</span><span class="cc-chips"><span>Hardworking</span><span>Compassionate</span><span>Ambitious</span></span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Zaid Qadri</span><span class="cc-scroll"><span class="cc-quote">&ldquo;In the future, I want to work in finance.&rdquo;</span><span class="cc-p"><b>Into:</b> Cricket · Football · Chess · Reading · Economics</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div><div class="cc-slot reveal"><button type="button" class="cc" aria-pressed="false" aria-label="Aryaman Aggarwal, Outreach &amp; Marketing Associate. Press to flip and read more." style="--c:#16A34A;--c2:#86EFAC"><span class="cc-in"><span class="cc-face cc-front"><span class="cc-top"><span class="cc-name">Aryaman Aggarwal</span><span class="cc-num">No. 12</span></span><span class="cc-art photo"><img src="assets/team/aryaman-aggarwal.webp" alt="" loading="lazy"></span><span class="cc-type">Outreach &amp; Marketing Associate</span><span class="cc-txt"></span><span class="cc-foot"><span>Lumera team</span><span>Tap to flip</span></span></span><span class="cc-face cc-back"><span class="cc-h">Aryaman Aggarwal</span><span class="cc-scroll"><span class="cc-p">More about Aryaman soon.</span></span><span class="cc-turn">Tap to turn back</span></span></span></button></div></div><div class="fx-center"><button type="button" class="fx-btn" data-fx-flipall>Flip every card</button></div></section>
     <section class="section">
         <div class="sec-head left reveal">
-            <img class="sec-peek" src="assets/brand/blaze.webp" alt="" aria-hidden="true">
             <div class="eyebrow">Why we are building it</div>
-            <h2 class="sec-title">Financial clarity, <span class="grad">made accessible</span></h2>
+            <h2 class="sec-title">Why build another money app?</h2>
             <p class="sec-sub">Lumera exists to give students and early-career professionals the financial intelligence that used to be reserved for the wealthy.</p>
         </div>
         <div class="page-actions"><a class="btn-solid" href="about.html">Read about Lumera</a><a class="hero-secondary liquid-glass" style="padding:1rem 1.9rem" href="app.html#/team">See the team in the app</a></div>
