@@ -199,6 +199,21 @@ const MIGRATIONS = [
   );
   CREATE INDEX email_tokens_user ON email_tokens(user_id);
   `,
+  // 6: reports remember exactly what was reported. SQLite can reuse the id of
+  // the newest row after it is deleted, so a report keeps the target's
+  // creation time and a copy of its text; moderation only acts when both still
+  // match. Existing reports whose target is newer than the report itself are
+  // closed, and the rest are pinned to their target.
+  `
+  ALTER TABLE reports ADD COLUMN target_created_at INTEGER;
+  ALTER TABLE reports ADD COLUMN snapshot TEXT NOT NULL DEFAULT '';
+  UPDATE reports SET target_created_at = (SELECT p.created_at FROM posts p WHERE p.id = reports.target_id)
+   WHERE kind = 'post' AND (SELECT p.created_at FROM posts p WHERE p.id = reports.target_id) <= reports.created_at;
+  UPDATE reports SET target_created_at = (SELECT r.created_at FROM replies r WHERE r.id = reports.target_id)
+   WHERE kind = 'reply' AND (SELECT r.created_at FROM replies r WHERE r.id = reports.target_id) <= reports.created_at;
+  UPDATE reports SET status = 'resolved', resolved_at = created_at
+   WHERE kind != 'error' AND target_created_at IS NULL AND status = 'open';
+  `,
 ];
 
 function open(file) {
@@ -235,8 +250,42 @@ function setRole(db, email, role) {
   db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, u.id);
   db.prepare('INSERT INTO audit_log (actor_id, action, target, at) VALUES (NULL, ?, ?, ?)')
     .run('cli.set-role', `${u.email} ${role}`, Date.now());
-  if (role === 'user') db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
+  // Any change of authority starts from a fresh sign-in.
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(u.id);
   return { ...u, role };
+}
+
+// One erasure routine for both "Delete my account" and an admin deleting an
+// account, so the outcome never depends on who pressed the button. In one
+// transaction: their feedback (with the contact they typed) goes; reports
+// they made lose their free-text reason; open reports about their posts and
+// replies are closed and their copied text cleared; then the account and
+// everything that cascades from it (state, posts, replies, likes,
+// connections, waitlist, sessions, tokens).
+function eraseUser(db, userId) {
+  db.exec('BEGIN');
+  try {
+    const now = Date.now();
+    db.prepare('DELETE FROM feedback WHERE user_id = ?').run(userId);
+    db.prepare("UPDATE reports SET reason = '', detail = '' WHERE reporter_id = ?").run(userId);
+    db.prepare(`UPDATE reports SET status = 'resolved', resolved_at = COALESCE(resolved_at, ?), snapshot = ''
+      WHERE (kind = 'post' AND target_id IN (SELECT id FROM posts WHERE user_id = ?))
+         OR (kind = 'reply' AND target_id IN (SELECT id FROM replies WHERE user_id = ?))`).run(now, userId, userId);
+    const r = db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    db.exec('COMMIT');
+    return r.changes === 1;
+  } catch (err) { db.exec('ROLLBACK'); throw err; }
+}
+
+// When a post or reply goes away for any reason, its open reports are closed
+// in the same breath, so a later post that reuses the id is never mistaken
+// for the reported one.
+function closeReportsFor(db, kind, id) {
+  db.prepare("UPDATE reports SET status = 'resolved', resolved_at = ? WHERE kind = ? AND target_id = ? AND status = 'open'").run(Date.now(), kind, id);
+  if (kind === 'post') {
+    db.prepare(`UPDATE reports SET status = 'resolved', resolved_at = ? WHERE kind = 'reply' AND status = 'open'
+      AND target_id IN (SELECT id FROM replies WHERE post_id = ?)`).run(Date.now(), id);
+  }
 }
 
 // Recovery when an admin loses their authenticator: turns two-step sign-in off
@@ -250,4 +299,4 @@ function resetTotp(db, email) {
   return u;
 }
 
-module.exports = { open, MIGRATIONS, setRole, resetTotp };
+module.exports = { open, MIGRATIONS, setRole, resetTotp, eraseUser, closeReportsFor };

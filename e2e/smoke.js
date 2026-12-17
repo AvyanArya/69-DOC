@@ -212,8 +212,9 @@ async function step(name, fn) {
     });
     await step('members cannot use the admin portal', async () => {
       const p3 = await ctx.newPage();
-      await p3.goto(base + '/admin-portal.html');
-      await p3.getByText('does not have admin access').waitFor({ timeout: 8000 });
+      // The portal page itself is not served to members (staff-only file).
+      const resp = await p3.goto(base + '/admin-portal.html');
+      assert.equal(resp.status(), 404);
       const r = await p3.evaluate(async () => (await fetch('/api/admin/overview')).status);
       assert.equal(r, 403);
       await p3.close();
@@ -232,10 +233,14 @@ async function step(name, fn) {
       await ap.click('button:has-text("Create account")');
       await ap.waitForFunction(() => location.hash.startsWith('#/onboarding'), null, { timeout: 8000 });
       // Signing up with the address is not enough: admin is granted on the server.
-      await ap.goto(base + '/admin-portal.html');
-      await ap.getByText('does not have admin access').waitFor({ timeout: 8000 });
+      assert.equal((await ap.goto(base + '/admin-portal.html')).status(), 404);
       require('node:child_process').execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'make-admin.js'), 'admin@e2e.test'],
         { env: { ...process.env, DATA_DIR: dataDir, NODE_ENV: 'development', APP_ENV: 'staging' } });
+      // The role change signed them out: log in again, then open the portal.
+      await ap.goto(base + '/app.html#/login');
+      await ap.fill('input[name=email]', 'admin@e2e.test'); await ap.fill('input[name=password]', 'admin long password');
+      await ap.locator('form button[type=submit]').click();
+      await ap.waitForFunction(() => !location.hash.startsWith('#/login'), null, { timeout: 8000 });
       await ap.goto(base + '/admin-portal.html');
       await ap.getByText('These figures come straight from the database').waitFor({ timeout: 8000 });
       await ap.click('[data-tab=teamfeedback]');

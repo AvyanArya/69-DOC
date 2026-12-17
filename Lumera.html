@@ -1287,7 +1287,13 @@ const sum = arr => arr.reduce((a,b)=>a+(b||0),0);
    ============================================================ */
 const LA = {
   KEY:'lumera_analytics', sid:null,
-  read(){ try{ return JSON.parse(localStorage.getItem(this.KEY))||{sessions:[],events:[]}; }catch(e){ return {sessions:[],events:[]}; } },
+  // Never who: only "member" or "guest". Older entries that kept an email
+  // address are rewritten the first time they are read.
+  read(){ let d; try{ d=JSON.parse(localStorage.getItem(this.KEY))||{sessions:[],events:[]}; }catch(e){ d={sessions:[],events:[]}; }
+    const anon=(u)=>u&&u!=='guest'?'member':'guest';
+    (d.sessions||[]).forEach(x=>{ if(x.user&&x.user!=='member'&&x.user!=='guest') x.user=anon(x.user); });
+    (d.events||[]).forEach(x=>{ if(x.user&&x.user!=='member'&&x.user!=='guest') x.user=anon(x.user); });
+    return d; },
   write(d){ try{ d.events=d.events.slice(-4000); d.sessions=d.sessions.slice(-2000); localStorage.setItem(this.KEY, JSON.stringify(d)); try{ if(!this._bc) this._bc=new BroadcastChannel('lumera_analytics'); this._bc.postMessage(1); }catch(e){} }catch(e){} },
   start(meta){ const d=this.read(); this.sid='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
     d.sessions.push({ id:this.sid, start:Date.now(), end:Date.now(), views:0, lang:meta.lang||'en', cur:meta.cur||'', user:meta.user||null });
@@ -12393,7 +12399,11 @@ function App(){
   // account signs in, so a shared or family computer never shows the last
   // person's figures, chats or progress.
   const PERSONAL_LOCAL=['lumera_chats','lumera_guide_chat','lumera_spark_quests','lumera_streak_snooze','lumera_res_done','lumera_wotd_day','lumera_leaf_habits'];
-  const clearSyncedLocal=()=>{ [...Object.values(SYNCED), ...PERSONAL_LOCAL].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} }); };
+  // Everything tied to the person who was signed in: synced figures, personal
+  // lists, the local activity history and translated text they may have typed.
+  const clearSyncedLocal=()=>{ [...Object.values(SYNCED), ...PERSONAL_LOCAL, 'lumera_analytics'].forEach(k=>{ try{ localStorage.removeItem(k); }catch(e){} });
+    try{ Object.keys(localStorage).filter(k=>k.startsWith('lumera_mt_')).forEach(k=>localStorage.removeItem(k)); }catch(e){}
+    try{ MT.mem={}; }catch(e){} };
   const applyState=(st)=>{ st=st||{};
     setProfile({...BLANK_PROFILE, ...(st.profile||{})});
     setExpenses(st.expenses||{...BLANK_EXP}); setBalances(st.balances||{...BLANK_BAL});
@@ -12505,8 +12515,8 @@ function App(){
   useEffect(()=>{ markHomeBuilt(route.split('?')[0]); },[route]);
   // Quest VERIFICATION: a quest only completes when you actually visit its tool, no free check-offs.
   useEffect(()=>{ const path=route.split('?')[0]; const q=quests.find(x=>!x.done && x.to===path); if(q) completeQuest(q.id,true); },[route, quests, completeQuest]);
-  useEffect(()=>{ LA.start({ lang, cur:profile.currency, user:user?user.email:'guest' }); },[]);
-  useEffect(()=>{ LA.event('view',{ path:route.split('?')[0], user:user?user.email:'guest' }); },[route]);
+  useEffect(()=>{ LA.start({ lang, cur:profile.currency, user:user?'member':'guest' }); },[]);
+  useEffect(()=>{ LA.event('view',{ path:route.split('?')[0], user:user?'member':'guest' }); },[route]);
   useEffect(()=>{ LA.event('lang',{ lang }); },[lang]);
   useEffect(()=>{ _mtPrivate.terms=[profile.name, user&&user.name, user&&user.email].filter(x=>x&&String(x).trim().length>=2).map(x=>String(x).trim().toLowerCase()); },[profile.name, user]);
   useEffect(()=>{ LA.event('currency',{ cur:profile.currency }); },[profile.currency]);

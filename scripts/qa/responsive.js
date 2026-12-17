@@ -61,8 +61,12 @@ const AUDIT = () => {
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/api/health')).ok) break; } catch (e) { /* */ } await sleep(100); }
   const r = await fetch(base + '/api/auth/signup', { method: 'POST', headers: { 'X-Lumera': '1', 'Content-Type': 'application/json' },
     body: JSON.stringify({ name: 'Admin Example', email: 'admin@resp.test', password: 'admin long password', consent: true, birthMonth: '2000-01' }) });
-  const adminCookie = (r.headers.get('set-cookie') || '').split(';')[0].split('=')[1];
+  let adminCookie = (r.headers.get('set-cookie') || '').split(';')[0].split('=')[1];
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'make-admin.js'), 'admin@resp.test'], { env });
+  // The role change signed the account out: sign in again for the admin cookie.
+  const r2 = await fetch(base + '/api/auth/login', { method: 'POST', headers: { 'X-Lumera': '1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'admin@resp.test', password: 'admin long password' }) });
+  adminCookie = (r2.headers.get('set-cookie') || '').split(';')[0].split('=')[1];
 
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const problems = []; let checked = 0;

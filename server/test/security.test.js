@@ -34,7 +34,12 @@ const config = {
 };
 fs.mkdirSync(path.join(config.PUBLIC_DIR, 'previews'), { recursive: true });
 fs.writeFileSync(path.join(config.PUBLIC_DIR, 'index.html'), '<!doctype html><title>Lumera</title>' + 'x'.repeat(5000));
-fs.writeFileSync(path.join(config.PUBLIC_DIR, 'lumera.html'), '<!doctype html><title>offline build</title>');
+fs.writeFileSync(path.join(config.PUBLIC_DIR, 'lumera-offline.html'), '<!doctype html><title>offline build</title>');
+// A stray copy of the staff portal in public/ must still never be served.
+fs.writeFileSync(path.join(config.PUBLIC_DIR, 'admin-portal.html'), '<!doctype html><title>stray portal</title>');
+fs.mkdirSync(path.join(tmp, 'private'), { recursive: true });
+fs.writeFileSync(path.join(tmp, 'private', 'portal.html'), '<!doctype html><title>Lumera admin portal</title>');
+config.ADMIN_PORTAL_FILE = path.join(tmp, 'private', 'portal.html');
 fs.writeFileSync(path.join(config.PUBLIC_DIR, 'previews', 'a.html'), 'preview');
 fs.writeFileSync(path.join(config.PUBLIC_DIR, '.env'), 'SECRET=1');
 
@@ -244,6 +249,7 @@ test('feedback: validated, rate limited, readable only by admins', async () => {
   assert.equal(r.status, 201);
   const admin = await member('Admin', 'admin@example.com');
   require('../db').setRole(handler.db, 'admin@example.com', 'admin');
+  await admin('POST', '/api/auth/login', { email: 'admin@example.com', password: admin.password });
   r = await admin('GET', '/api/admin/feedback');
   assert.equal(r.status, 200);
   const item = r.data.feedback.find((f) => f.page === '/goals');
@@ -257,7 +263,7 @@ test('feedback: validated, rate limited, readable only by admins', async () => {
 });
 
 test('static files: previews hidden, dotfiles never served, malformed URLs rejected, compression and ETags', async () => {
-  assert.equal((await fetch(base + '/lumera.html')).status, 404, 'offline build is not served when SERVE_PREVIEWS is off');
+  assert.equal((await fetch(base + '/lumera-offline.html')).status, 404, 'offline build is not served when SERVE_PREVIEWS is off');
   assert.equal((await fetch(base + '/previews/a.html')).status, 404);
   assert.equal((await fetch(base + '/.env')).status, 404);
   assert.equal((await fetch(base + '/%E0%A4%A')).status, 400);
@@ -292,4 +298,20 @@ test('internal errors return a request id, never a stack trace; health reports a
   assert.ok(!JSON.stringify(body).includes('at '), 'no stack frames');
   assert.equal((await fetch(u + '/api/health')).status, 503);
   srv.close();
+});
+
+test('F18: the staff portal is served only to signed-in admins, never from public/', async () => {
+  for (const p of ['/admin-portal.html', '/admin', '/admin.html', '/ADMIN-PORTAL.html']) {
+    assert.equal((await fetch(base + p)).status, 404, `${p} anonymous`);
+  }
+  const m = await member('Portal Member', 'portal-member@example.com');
+  assert.equal((await fetch(base + '/admin-portal.html', { headers: { Cookie: m.cookie() } })).status, 404, 'member');
+  require('../db').setRole(handler.db, 'portal-member@example.com', 'admin');
+  await m('POST', '/api/auth/login', { email: 'portal-member@example.com', password: m.password });
+  const r = await fetch(base + '/admin-portal.html', { headers: { Cookie: m.cookie() } });
+  assert.equal(r.status, 200);
+  const html = await r.text();
+  assert.match(html, /Lumera admin portal/);
+  assert.ok(!/stray portal/.test(html), 'never the copy in public/');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
 });

@@ -3,7 +3,7 @@
 Fold the whole marketing site into a single self-contained HTML file.
 
 Every page becomes a section in one document, switched by the hash, so
-lumera.html on its own is the entire site: no other files, no server, no
+offline/lumera-offline.html on its own is the entire site: no other files, no server, no
 folder to keep together. Run after build-site.py:
 
     python3 build-site.py && python3 build-onefile.py
@@ -686,6 +686,9 @@ out = '''<!DOCTYPE html>
 out = inline_assets(defer_images(out))
 out = out.replace('</body>', ASSET_MAP_JS + '\n</body>', 1)
 
-path = os.path.join(ROOT, 'lumera.html')
+# Its own folder and name: "lumera.html" next to the app source "Lumera.html"
+# is the same file on macOS and Windows, where a build could overwrite the source.
+os.makedirs(os.path.join(ROOT, 'offline'), exist_ok=True)
+path = os.path.join(ROOT, 'offline', 'lumera-offline.html')
 open(path, 'w').write(out)
-print('built lumera.html  (%d KB, %d pages)' % (len(out) // 1024, len(PAGES)))
+print('built offline/lumera-offline.html  (%d KB, %d pages)' % (len(out) // 1024, len(PAGES)))

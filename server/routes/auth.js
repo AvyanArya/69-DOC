@@ -60,6 +60,7 @@ function register(router, { db, config, key, limit, mailer, log }) {
     const email = checkEmail(b.email);
     const password = newPassword(b.password);
     if (b.consent !== true) fail(400, 'Please confirm you have read the terms and privacy policy.');
+    if (config.REQUIRE_EMAIL_FOR_SIGNUP && !mailer.enabled) fail(503, 'Sign-ups are not open yet. Please try again soon.', 'signup_closed');
     const age = ageFrom(b.birthMonth);
     if (age == null) fail(400, 'Please enter the month and year you were born.', 'birth');
     if (age < config.MIN_AGE) fail(403, `Lumera is for people aged ${config.MIN_AGE} and over.`, 'age');
@@ -122,7 +123,9 @@ function register(router, { db, config, key, limit, mailer, log }) {
     const row = db.prepare("SELECT * FROM email_tokens WHERE id = ? AND kind = 'verify'").get(tokenId(String(b.token || '')));
     if (!row || row.used_at || row.expires_at < Date.now()) fail(400, 'This link has expired or was already used. Log in to get a new one.', 'expired');
     const now = Date.now();
-    db.prepare('UPDATE email_tokens SET used_at = ? WHERE id = ?').run(now, row.id);
+    if (db.prepare('UPDATE email_tokens SET used_at = ? WHERE id = ? AND used_at IS NULL').run(now, row.id).changes !== 1) {
+      fail(400, 'This link has expired or was already used. Log in to get a new one.', 'expired');
+    }
     db.prepare('UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?) WHERE id = ?').run(now, row.user_id);
     const user = db.prepare("SELECT * FROM users WHERE id = ? AND status = 'active'").get(row.user_id);
     if (!user) fail(403, 'This account has been disabled. Contact support.');
@@ -137,7 +140,7 @@ function register(router, { db, config, key, limit, mailer, log }) {
     const email = checkEmail(b.email);
     guard(ctx, 'resend', email);
     const user = db.prepare("SELECT * FROM users WHERE email = ? AND status = 'active'").get(email);
-    if (mailer.enabled && user && user.verify_required && !user.email_verified_at && limit('verify-h:' + email, 5, 3600e3)) sendVerification(user);
+    if (mailer.enabled && user && !user.email_verified_at && limit('verify-h:' + email, 5, 3600e3)) sendVerification(user);
     send(ctx.res, 200, { ok: true });
   });
 
@@ -152,7 +155,9 @@ function register(router, { db, config, key, limit, mailer, log }) {
     if (user.status !== 'active') fail(403, 'This account has been disabled. Contact support.');
     // Both checks below run only after the password matched, so they reveal
     // nothing to someone who does not know it.
-    if (user.verify_required && !user.email_verified_at) {
+    // With email on, every account confirms its address, including accounts
+    // made before email was switched on (they get a link at their next log-in).
+    if ((user.verify_required || mailer.enabled) && !user.email_verified_at) {
       if (mailer.enabled && limit('verify-h:' + email, 5, 3600e3)) sendVerification(user);
       fail(403, 'Please confirm your email first. We have sent you a new link.', 'unverified');
     }
@@ -161,7 +166,9 @@ function register(router, { db, config, key, limit, mailer, log }) {
       if (!limit('totp:' + user.id, 6, 5 * 60e3)) fail(429, 'Too many codes tried. Wait a few minutes.');
       const step = totp.verify(decrypt(key, user.totp_secret), b.code, { lastStep: user.totp_last_step });
       if (step == null) fail(401, 'That code is not right, or it was already used. Try the next one.', 'totp_invalid');
-      db.prepare('UPDATE users SET totp_last_step = ? WHERE id = ?').run(step, user.id);
+      // Advance the last-used step only if no other request used it first.
+      const won = db.prepare('UPDATE users SET totp_last_step = ? WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)').run(step, user.id, step).changes;
+      if (won !== 1) fail(401, 'That code is not right, or it was already used. Try the next one.', 'totp_invalid');
     }
     startSession(ctx, user);
     send(ctx.res, 200, { user: userView(user) });
@@ -205,11 +212,22 @@ function register(router, { db, config, key, limit, mailer, log }) {
     guard(ctx, 'reset');
     const b = await readJson(ctx.req);
     const password = newPassword(b.password);
-    const row = db.prepare('SELECT * FROM password_resets WHERE id = ?').get(tokenId(String(b.token || '')));
-    if (!row || row.used_at || row.expires_at < Date.now()) fail(400, 'This reset link has expired or was already used. Ask for a new one.');
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(password), row.user_id);
-    db.prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(Date.now(), row.user_id);
-    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.user_id);
+    const tid = tokenId(String(b.token || ''));
+    const row = db.prepare('SELECT * FROM password_resets WHERE id = ?').get(tid);
+    const bad = () => fail(400, 'This reset link has expired or was already used. Ask for a new one.');
+    if (!row || row.used_at || row.expires_at < Date.now()) bad();
+    // Claim the link before the slow password work: one conditional update,
+    // so two requests racing with the same link cannot both succeed.
+    const hash = await hashPassword(password);
+    db.exec('BEGIN');
+    try {
+      const claimed = db.prepare('UPDATE password_resets SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at >= ?').run(Date.now(), tid, Date.now()).changes;
+      if (claimed !== 1) { db.exec('ROLLBACK'); bad(); }
+      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, row.user_id);
+      db.prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL').run(Date.now(), row.user_id);
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.user_id);
+      db.exec('COMMIT');
+    } catch (err) { if (db.isTransaction) db.exec('ROLLBACK'); throw err; }
     send(ctx.res, 200, { ok: true });
   });
 
@@ -236,7 +254,9 @@ function register(router, { db, config, key, limit, mailer, log }) {
     const step = totp.verify(decrypt(key, u.totp_secret), b.code);
     if (step == null) fail(400, 'That code is not right. Check the time on your phone and try the next one.', 'totp_invalid');
     const now = Date.now();
-    db.prepare('UPDATE users SET totp_enabled_at = ?, totp_last_step = ? WHERE id = ?').run(now, step, ctx.user.id);
+    if (db.prepare('UPDATE users SET totp_enabled_at = ?, totp_last_step = ? WHERE id = ? AND totp_enabled_at IS NULL').run(now, step, ctx.user.id).changes !== 1) {
+      fail(400, 'Two-step sign-in is already on.');
+    }
     // Sign out every other session: from now on each sign-in needs a code.
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').run(ctx.user.id, ctx.sessionId);
     db.prepare('INSERT INTO audit_log (actor_id, action, target, at) VALUES (?, ?, ?, ?)').run(ctx.user.id, '2fa.enable', ctx.user.email, now);

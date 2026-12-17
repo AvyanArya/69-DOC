@@ -2,7 +2,7 @@
 
 Each opens on its own (double-click, no server), so they can be shared or
 attached. App screens open in the demo account and say so; the admin preview
-runs the real portal on example data. They are built from lumera.html (the
+runs the real portal on example data. They are built from offline/lumera-offline.html (the
 single-file build), so run `npm run build` first.
 
     python3 build-previews.py            # writes dist-previews/
@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, 'dist-previews')
 
 PREVIEWS = [
-    # file name, route in lumera.html, flag set on the outer page
+    # file name, route in the offline build, flag set on the outer page
     ('lumera-website', '#/', None),
     ('lumera-dashboard', '#/app/dashboard', '__LUMERA_DEMO'),
     ('lumera-financial-twin', '#/app/twin', '__LUMERA_DEMO'),
@@ -28,7 +28,7 @@ PREVIEWS = [
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    one = open(os.path.join(ROOT, 'lumera.html'), encoding='utf-8').read()
+    one = open(os.path.join(ROOT, 'offline', 'lumera-offline.html'), encoding='utf-8').read()
     # The public single file carries only a note at #/admin; the admin preview
     # gets the real portal back (it runs on example data in preview mode).
     admin_b64 = open(os.path.join(OUT, '.admin-payload.b64'), encoding='ascii').read()

@@ -25,8 +25,21 @@ function decryptFile(key, buf) {
   return Buffer.concat([d.update(buf.subarray(33)), d.final()]);
 }
 
+// Retention and schedule must be sane numbers: a typo such as BACKUP_KEEP=all
+// once turned into NaN and selected every file, the new one included.
+function checkSettings({ BACKUP_KEEP, BACKUP_EVERY_HOURS }) {
+  if (!Number.isInteger(BACKUP_KEEP) || BACKUP_KEEP < 2 || BACKUP_KEEP > 1000) {
+    throw new Error(`BACKUP_KEEP must be a whole number from 2 to 1000 (got ${BACKUP_KEEP}).`);
+  }
+  if (!Number.isFinite(BACKUP_EVERY_HOURS) || BACKUP_EVERY_HOURS < 0 || BACKUP_EVERY_HOURS > 24 * 31) {
+    throw new Error(`BACKUP_EVERY_HOURS must be 0 (off) up to 744 (got ${BACKUP_EVERY_HOURS}).`);
+  }
+}
+
 // Snapshot the open database into dir. Returns { file, users, bytes }.
+// The snapshot just made is never pruned, and at least two are always kept.
 function snapshot(db, dir, keep, openDb) {
+  if (!Number.isInteger(keep) || keep < 2) throw new Error('Refusing to prune: keep must be a whole number of at least 2.');
   fs.mkdirSync(dir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').replace('T', '_').slice(0, 23);
   const file = path.join(dir, `lumera-${stamp}.db`);
@@ -36,7 +49,8 @@ function snapshot(db, dir, keep, openDb) {
   const users = check.prepare('SELECT COUNT(*) AS n FROM users').get().n;
   check.close();
   if (!ok || Object.values(ok)[0] !== 'ok') { fs.rmSync(file, { force: true }); throw new Error('Backup failed its integrity check'); }
-  const old = fs.readdirSync(dir).filter((f) => /^lumera-.*\.db$/.test(f)).sort().reverse().slice(Math.max(1, keep));
+  const mine = path.basename(file);
+  const old = fs.readdirSync(dir).filter((f) => /^lumera-.*\.db$/.test(f) && f !== mine).sort().reverse().slice(keep - 1);
   for (const f of old) fs.rmSync(path.join(dir, f), { force: true });
   return { file, users, bytes: fs.statSync(file).size };
 }
@@ -62,20 +76,37 @@ async function uploadB2({ keyId, appKey, bucketId, name, body, fetchImpl = globa
 }
 
 function createBackups({ db, config, key, fetchImpl, log, openDb }) {
+  checkSettings(config);
   const dir = path.join(config.DATA_DIR, 'backups');
   const offsite = !!(config.B2_KEY_ID && config.B2_APPLICATION_KEY && config.B2_BUCKET_ID);
-  const status = { last: null, lastOffsite: null, error: null, offsite };
+  // Last success times survive a restart, so a missed backup is still noticed.
+  const saved = (() => { try { const r = db.prepare("SELECT value FROM app_config WHERE key = '_backup_status'").get(); return r ? JSON.parse(r.value) : {}; } catch (e) { return {}; } })();
+  const status = { last: saved.last || null, lastOffsite: saved.lastOffsite || null, error: null, offsite };
+  const persist = () => {
+    try {
+      db.prepare(`INSERT INTO app_config (key, value, updated_at) VALUES ('_backup_status', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)
+        .run(JSON.stringify({ last: status.last, lastOffsite: status.lastOffsite }), Date.now());
+    } catch (e) { /* status is informational */ }
+  };
+  // Overdue when the last good copy is older than two intervals.
+  status.overdue = () => {
+    if (!(config.BACKUP_EVERY_HOURS > 0)) return false;
+    const limitMs = 2 * config.BACKUP_EVERY_HOURS * 3600e3;
+    const lastGood = offsite ? status.lastOffsite : status.last;
+    return !lastGood || Date.now() - lastGood > limitMs;
+  };
 
   async function run() {
     try {
       const snap = snapshot(db, dir, config.BACKUP_KEEP, openDb);
-      status.last = Date.now(); status.error = null;
+      status.last = Date.now(); status.error = null; persist();
       log.log(`[lumera] backup: ${snap.users} accounts, ${(snap.bytes / 1024).toFixed(0)} KB -> ${path.basename(snap.file)}`);
       if (offsite) {
         const body = encryptFile(key, fs.readFileSync(snap.file));
         await uploadB2({ keyId: config.B2_KEY_ID, appKey: config.B2_APPLICATION_KEY, bucketId: config.B2_BUCKET_ID,
           name: `lumera/${config.APP_ENV}/${path.basename(snap.file)}.enc`, body, fetchImpl });
-        status.lastOffsite = Date.now();
+        status.lastOffsite = Date.now(); persist();
       }
       return snap;
     } catch (err) {
@@ -93,4 +124,4 @@ function createBackups({ db, config, key, fetchImpl, log, openDb }) {
   return { run, status, close() { clearTimeout(first); clearInterval(timer); } };
 }
 
-module.exports = { createBackups, snapshot, uploadB2, encryptFile, decryptFile };
+module.exports = { createBackups, snapshot, uploadB2, encryptFile, decryptFile, checkSettings };

@@ -50,8 +50,8 @@ Read this whole file before opening the code.
   - `Lumera.html` is the app source (~12,600 lines, one file).
   - `landing.html` plus `build-site.py`, `site-fx.css` and `site-fx.js` make
     the website.
-  - `admin-portal.html` is the staff portal.
-- **Single-file build:** `lumera.html` is the whole site and app in one
+  - `admin-portal.html` is the staff portal (served only to signed-in admins).
+- **Single-file build:** `offline/lumera-offline.html` is the whole site and app in one
   offline file. It is the "Lumera-V29" deliverable and the GitHub Pages demo,
   runs on demo data in the browser, and has no server.
 - **Hosting plan:** Render, from `render.yaml`. Staging and production are
@@ -66,7 +66,7 @@ Lumera.html            app source (React, compiled at build)
 landing.html           website home + shared styles
 build-site.py          website sub-pages (worlds, features, how it works, pricing, about, team, legal)
 site-fx.css / .js      website interactive pieces (collectible cards, orbit, picker, scrubber, ...)
-build-onefile.py       the single offline file (lumera.html)
+build-onefile.py       the single offline file (offline/lumera-offline.html)
 admin-portal.html      staff portal (server-only; preview mode on example data)
 legal-content.py       privacy, terms, cookies, refunds text (do not rewrite; see rules)
 server/                API, auth, security, db, mailer, totp, backups
@@ -84,7 +84,7 @@ builds/                Lumera-V29.html (offline site + app) and Lumera-Admin-Por
 
 ```bash
 npm ci
-npm run build                 # Python 3 + Node 22; rebuilds public/ and lumera.html
+npm run build                 # Python 3 + Node 22; rebuilds public/ and offline/lumera-offline.html
 npm start                     # http://127.0.0.1:8787  (dev: generated encryption key in data/)
 # make yourself admin after signing up:
 node scripts/make-admin.js you@example.com

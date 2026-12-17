@@ -28,6 +28,8 @@ const freePort = () => new Promise((r) => { const s = net.createServer(); s.list
   let a = await api('', 'POST', '/api/auth/signup', { name: 'Admin Example', email: 'admin@qa.test', password: 'admin long password', consent: true, birthMonth: '2000-01' });
   await api(a.jar, 'POST', '/api/community/report', { kind: 'post', id: p.post.id, reason: 'QA report' });
   execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'make-admin.js'), 'admin@qa.test'], { env: { ...env } });
+  // A role change signs the account out everywhere: sign in again for a session.
+  a = await api('', 'POST', '/api/auth/login', { email: 'admin@qa.test', password: 'admin long password' });
 
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 } });

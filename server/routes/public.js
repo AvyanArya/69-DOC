@@ -2,6 +2,26 @@
 // Unauthenticated-but-safe endpoints: health, app config, company logos and
 // client error reports.
 const { fail, send, readJson, str } = require('../http');
+const { decrypt } = require('../security');
+
+// Browser error reports arrive unauthenticated and may carry private context
+// in a route or message. Keep only what helps find the bug: the route name
+// (no query, no token, no ids), and text with emails, link tokens, query
+// strings and long numbers taken out.
+const ROUTE_RX = /^#?\/[a-z0-9-]{1,40}(\/[a-z0-9-]{1,40})?/i;
+function routeOnly(p) {
+  const s = String(p || '').replace(/^.*#/, '#').split('?')[0];
+  const m = ROUTE_RX.exec(s);
+  return m ? m[0].replace(/^#?/, '#').replace(/\/\d+/g, '/:id') : '';
+}
+function redact(text, max) {
+  return String(text || '')
+    .replace(/[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/gi, '[email]')
+    .replace(/(token|code|key|secret|password)=[^&\s"']+/gi, '$1=[removed]')
+    .replace(/\?[^\s"'#)]+/g, '?[query]')
+    .replace(/\b\d{5,}\b/g, '[number]')
+    .slice(0, max);
+}
 
 // Application configuration and content managed from the admin portal and
 // read by every member's app: feature flags, page layout, product updates,
@@ -17,12 +37,17 @@ function readConfig(db) {
   return out;
 }
 
-function register(router, { db, config, mailer, companies, limit, version, requireUser }) {
+function register(router, { db, config, key, mailer, companies, limit, version, requireUser }) {
   // Used by the host's health check and by the app to find the server.
   // 503 if the database cannot be read, so a broken instance is taken out.
   router.get('/api/health', async (ctx) => {
     let dbOk = true;
-    try { db.prepare('SELECT 1').get(); } catch (e) { dbOk = false; }
+    // Reading the database is not enough: also prove the encryption key still
+    // opens what this database wrote.
+    try {
+      const kc = db.prepare("SELECT value FROM app_config WHERE key = '_keycheck'").get();
+      if (kc) decrypt(key, Buffer.from(kc.value, 'base64'));
+    } catch (e) { dbOk = false; }
     send(ctx.res, dbOk ? 200 : 503, { ok: dbOk, service: 'lumera', version, env: config.APP_ENV, time: Date.now() });
   });
 
@@ -85,10 +110,10 @@ function register(router, { db, config, mailer, companies, limit, version, requi
   router.post('/api/reports/error', async (ctx) => {
     if (!limit('err:' + ctx.ip, 20, 60000)) { send(ctx.res, 202, { ok: true }); return; }
     const b = await readJson(ctx.req, 16 * 1024);
-    const message = str(b.message || 'Unknown error', { max: 500, name: 'Message' });
+    const message = redact(str(b.message || 'Unknown error', { max: 500, name: 'Message' }), 300);
     const detail = JSON.stringify({
-      path: String(b.path || '').slice(0, 200),
-      stack: String(b.stack || '').slice(0, 4000),
+      path: routeOnly(b.path),
+      stack: redact(b.stack, 2000),
       ua: String(ctx.req.headers['user-agent'] || '').slice(0, 200),
     });
     db.prepare("INSERT INTO reports (kind, reporter_id, reason, detail, created_at) VALUES ('error', ?, ?, ?, ?)")
@@ -97,4 +122,4 @@ function register(router, { db, config, mailer, companies, limit, version, requi
   });
 }
 
-module.exports = { register, readConfig, CONFIG_KEYS };
+module.exports = { register, readConfig, CONFIG_KEYS, routeOnly, redact };

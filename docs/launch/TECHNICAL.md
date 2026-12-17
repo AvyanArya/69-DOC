@@ -19,8 +19,9 @@ Browser ──HTTPS──► host's proxy (Render) ──► Node 22 server (ser
 - **Front end.** React 18 + Tailwind, compiled at build time (Babel standalone
   and Tailwind run in the Python build), shipped as static files:
   `public/app.html` (member app), `public/index.html` and sub-pages (website),
-  `public/admin-portal.html` (staff).
-- **Single file build.** `lumera.html` is the whole site and app in one offline
+  `admin-portal.html` (staff; served by the server from `server/static/` to
+  signed-in admins only, never from `public/`).
+- **Single file build.** `offline/lumera-offline.html` is the whole site and app in one offline
   file (the "Lumera-V…" deliverables and the GitHub Pages demo). It runs on demo
   data in the browser; it has no server and the admin portal in it is a notice
   only. It is not the production app.
@@ -144,9 +145,13 @@ site (`gh-pages` branch) is the offline single-file demo only. Full steps: `DEPL
 ## 9. Backup and recovery
 
 `node scripts/backup.js [dir]` writes a consistent `VACUUM INTO` snapshot and
-keeps the newest 14 (`KEEP=` to change). The snapshot is still encrypted;
-restoring needs the same `DATA_ENCRYPTION_KEY`, which must be stored separately
-(password manager plus the host's secret store). Restore: stop the server,
+keeps the newest 14 (`KEEP=` to change, at least 2; the snapshot just made is
+never pruned). **Local snapshots are ordinary SQLite files:** members' figures
+and two-step secrets inside them are encrypted, but emails, names, posts and
+feedback are readable, so protect the disk like the live database. Restoring
+needs the same `DATA_ENCRYPTION_KEY`, stored separately (password manager plus
+the host's secret store); the server refuses to start if the key does not match
+the database. Restore: stop the server,
 replace `DATA_DIR/lumera.db`, delete the `-wal`/`-shm` files, start.
 
 **Automatic:** the server snapshots itself every `BACKUP_EVERY_HOURS` (24 in

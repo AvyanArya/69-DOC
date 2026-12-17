@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { HttpError, createRouter, send, parseCookies, createLimiter, fail, safeDecode } = require('./http');
-const { tokenId, loadKey } = require('./security');
+const { tokenId, loadKey, encrypt, decrypt } = require('./security');
 const { createCompanies } = require('./companies');
 const { createMailer } = require('./mailer');
 const { createBackups } = require('./backups');
@@ -32,7 +32,10 @@ const LEGACY = {
 
 // Design previews and the offline single-file build: useful to the team on
 // staging, but a second, server-less copy of the app has no place in production.
-const PREVIEW_PATHS = [/^\/lumera(\.html)?$/i, /^\/previews(\/|$)/i, /^\/ui-styles(\.html)?$/i];
+const PREVIEW_PATHS = [/^\/lumera(-offline)?(\.html)?$/i, /^\/previews(\/|$)/i, /^\/ui-styles(\.html)?$/i];
+// The staff portal is not a public file. These addresses serve it only to a
+// signed-in admin; everyone else gets the ordinary "not found".
+const STAFF_PAGES = new Set(['/admin-portal.html', '/admin-portal', '/admin.html', '/admin']);
 const isPreviewPath = (p) => PREVIEW_PATHS.some((rx) => rx.test(p));
 
 // What pages may load. Scripts and styles are inline in our own HTML, so
@@ -56,10 +59,22 @@ const CSP = [
 function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
   // Defaults for settings added after a caller's config was written (tests,
   // older deployments): the youngest sign-up age, admin two-step sign-in and backups.
-  config = { MIN_AGE: 16, REQUIRE_ADMIN_2FA: false, BACKUP_EVERY_HOURS: 0, BACKUP_KEEP: 14,
+  config = { ADMIN_PORTAL_FILE: path.join(__dirname, 'static', 'admin-portal.html'), MIN_AGE: 16, REQUIRE_ADMIN_2FA: false, REQUIRE_EMAIL_FOR_SIGNUP: false, BACKUP_EVERY_HOURS: 0, BACKUP_KEEP: 14,
     B2_KEY_ID: '', B2_APPLICATION_KEY: '', B2_BUCKET_ID: '', ...config };
   const db = dbm.open(dbFile || path.join(config.DATA_DIR, 'lumera.db'));
   const key = loadKey(config, log);
+  // The database remembers a value encrypted with its key. If the server is
+  // started with a different (but valid-looking) key, every member's figures
+  // would be unreadable while the health check stayed green: refuse to start.
+  const KEYCHECK = 'lumera-key-check-v1';
+  const kc = db.prepare("SELECT value FROM app_config WHERE key = '_keycheck'").get();
+  if (kc) {
+    let okKey = false;
+    try { okKey = decrypt(key, Buffer.from(kc.value, 'base64')) === KEYCHECK; } catch (e) { okKey = false; }
+    if (!okKey) { db.close(); throw new Error('DATA_ENCRYPTION_KEY does not match this database. Use the key it was created with (see BACKEND.md section 4).'); }
+  } else {
+    db.prepare("INSERT INTO app_config (key, value, updated_at) VALUES ('_keycheck', ?, ?)").run(encrypt(key, KEYCHECK).toString('base64'), Date.now());
+  }
   const limit = createLimiter();
   const companies = createCompanies({ db, config, fetchImpl, log });
   const mailer = createMailer({ config, fetchImpl, log });
@@ -70,16 +85,23 @@ function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
     .run(actorId || null, action, String(target || '').slice(0, 300), Date.now());
 
   const requireUser = (ctx) => { if (!ctx.user) fail(401, 'Please log in to continue.', 'auth'); };
+  // One staff policy for every privileged check (admin API and Community
+  // moderation): the admin role, plus two-step sign-in when it is required.
+  const isStaff = (u) => !!u && u.role === 'admin' && (!config.REQUIRE_ADMIN_2FA || !!u.totp_enabled_at);
+  const ADMIN_SESSION_MS = 12 * 3600e3;
   const requireAdmin = (ctx) => {
     if (!ctx.user) fail(401, 'Please log in to continue.', 'auth');
     if (ctx.user.role !== 'admin') fail(403, 'Admin access only.', 'forbidden');
+    // Admin sessions last 12 hours, however long a member's would; after that
+    // the portal asks for the password (and code) again.
+    if (Date.now() - ctx.sessionCreatedAt > ADMIN_SESSION_MS) fail(401, 'Please sign in again to continue.', 'reauth');
     // Admin accounts are the most valuable target: with REQUIRE_ADMIN_2FA on
     // (the production default) the admin API stays closed until two-step
     // sign-in is set up (the portal walks them through it).
     if (config.REQUIRE_ADMIN_2FA && !ctx.user.totp_enabled_at) fail(403, 'Turn on two-step sign-in to use the admin portal.', 'setup_2fa');
   };
 
-  const deps = { db, config, key, limit, companies, mailer, audit, requireUser, requireAdmin, version: VERSION, log, backups };
+  const deps = { db, config, key, limit, companies, mailer, audit, requireUser, requireAdmin, isStaff, version: VERSION, log, backups };
   require('./routes/public').register(router, deps);
   require('./routes/auth').register(router, deps);
   require('./routes/me').register(router, deps);
@@ -96,6 +118,9 @@ function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
       db.prepare('DELETE FROM password_resets WHERE expires_at < ?').run(now - 864e5);
       db.prepare(`DELETE FROM reports WHERE kind = 'error' AND id NOT IN
         (SELECT id FROM reports WHERE kind = 'error' ORDER BY id DESC LIMIT 2000)`).run();
+      // Browser error reports are kept for 30 days at most.
+      db.prepare("DELETE FROM reports WHERE kind = 'error' AND created_at < ?").run(now - 30 * 864e5);
+      db.prepare('DELETE FROM email_tokens WHERE expires_at < ?').run(now - 864e5);
     } catch (err) { log.error('[lumera] housekeeping failed', err); }
   }, 3600e3);
   sweep.unref();
@@ -127,9 +152,11 @@ function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
     const token = parseCookies(ctx.req.headers.cookie).lm_sid;
     if (!token) return;
     const id = tokenId(token);
-    const row = db.prepare(`SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id
+    const row = db.prepare(`SELECT u.*, s.created_at AS session_created_at FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.id = ? AND s.expires_at > ?`).get(id, Date.now());
     if (!row || row.status !== 'active') return;
+    ctx.sessionCreatedAt = row.session_created_at;
+    delete row.session_created_at;
     ctx.user = row;
     ctx.token = token;
     ctx.sessionId = id;
@@ -143,9 +170,15 @@ function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
     if (ctx.req.headers['x-lumera'] !== '1') fail(403, 'Missing request header.', 'csrf');
     const origin = ctx.req.headers.origin;
     if (origin) {
-      let host;
-      try { host = new URL(origin).host; } catch (e) { fail(403, 'Bad origin.', 'csrf'); }
-      if (host !== ctx.req.headers.host) fail(403, 'Cross-site request refused.', 'csrf');
+      // The whole origin must match, scheme included: the address in
+      // PUBLIC_URL, or this request's own scheme and host.
+      let o;
+      try { o = new URL(origin).origin; } catch (e) { fail(403, 'Bad origin.', 'csrf'); }
+      const proto = config.TRUST_PROXY ? String(ctx.req.headers['x-forwarded-proto'] || '').split(',')[0].trim() || (ctx.req.socket.encrypted ? 'https' : 'http')
+        : (ctx.req.socket.encrypted ? 'https' : 'http');
+      const allowed = [`${proto}://${ctx.req.headers.host}`];
+      if (config.PUBLIC_URL) { try { allowed.push(new URL(config.PUBLIC_URL).origin); } catch (e) { /* ignore a malformed PUBLIC_URL */ } }
+      if (!allowed.includes(o)) fail(403, 'Cross-site request refused.', 'csrf');
     }
   }
 
@@ -240,6 +273,17 @@ function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
     });
   }
 
+  function serveStaffPage(ctx) {
+    if (ctx.req.method !== 'GET' && ctx.req.method !== 'HEAD') { send(ctx.res, 405, { error: 'Method not allowed.' }); return; }
+    if (!ctx.user || ctx.user.role !== 'admin') { notFound(ctx); return; }
+    fs.readFile(config.ADMIN_PORTAL_FILE, (err, buf) => {
+      if (err) { notFound(ctx); return; }
+      ctx.res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store', 'Content-Security-Policy': CSP,
+        'X-Robots-Tag': 'noindex, nofollow', 'Content-Length': buf.length });
+      ctx.res.end(ctx.req.method === 'HEAD' ? undefined : buf);
+    });
+  }
+
   function sitePasswordOk(req) {
     const m = /^Basic\s+(.+)$/i.exec(req.headers.authorization || '');
     if (!m) return false;
@@ -276,6 +320,9 @@ function createApp(config, { fetchImpl, log = console, dbFile } = {}) {
         loadSession(ctx);
         await handleApi(ctx);
         if (!res.writableEnded) send(res, 204);
+      } else if (STAFF_PAGES.has(ctx.url.pathname.toLowerCase())) {
+        loadSession(ctx);
+        serveStaffPage(ctx);
       } else {
         serveStatic(ctx);
       }

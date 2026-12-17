@@ -3,6 +3,7 @@
 const { fail, send, readJson, str, intId } = require('../http');
 const { readConfig, CONFIG_KEYS } = require('./public');
 const { newToken, tokenId } = require('../security');
+const { eraseUser, closeReportsFor } = require('../db');
 
 function register(router, { db, config, requireAdmin, companies, audit, mailer, backups }) {
   const n = (sql, ...a) => db.prepare(sql).get(...a).n;
@@ -22,8 +23,10 @@ function register(router, { db, config, requireAdmin, companies, audit, mailer, 
       companies: n('SELECT COUNT(*) AS n FROM companies'),
       companiesMissing: n("SELECT COUNT(*) AS n FROM companies WHERE status = 'missing'"),
       openFeedback: n("SELECT COUNT(*) AS n FROM feedback WHERE status = 'open'"),
-      server: { env: config.APP_ENV, mail: mailer.enabled, feedback: config.FEEDBACK_ENABLED, sitePassword: !!config.SITE_PASSWORD,
-        backups: backups ? { every: config.BACKUP_EVERY_HOURS, last: backups.status.last, offsite: backups.status.offsite, lastOffsite: backups.status.lastOffsite, error: backups.status.error } : null },
+      server: { env: config.APP_ENV, mail: mailer.enabled, mailStats: { sent: mailer.stats.sent, failed: mailer.stats.failed, lastError: mailer.stats.lastError, lastErrorAt: mailer.stats.lastErrorAt },
+        feedback: config.FEEDBACK_ENABLED, sitePassword: !!config.SITE_PASSWORD,
+        backups: backups ? { every: config.BACKUP_EVERY_HOURS, last: backups.status.last, offsite: backups.status.offsite, lastOffsite: backups.status.lastOffsite,
+          error: backups.status.error, overdue: backups.status.overdue() } : null },
       waitlist: db.prepare('SELECT plan, COUNT(*) AS n FROM waitlist GROUP BY plan').all()
         .reduce((o, r) => { o[r.plan] = r.n; return o; }, {}),
     });
@@ -66,12 +69,16 @@ function register(router, { db, config, requireAdmin, companies, audit, mailer, 
     if (id === ctx.user.id && (b.role === 'user' || b.status === 'disabled')) fail(400, 'You cannot demote or disable your own account.');
     if (b.role && !['user', 'admin'].includes(b.role)) fail(400, 'Unknown role.');
     if (b.status && !['active', 'disabled'].includes(b.status)) fail(400, 'Unknown status.');
-    if (b.role) db.prepare('UPDATE users SET role = ? WHERE id = ?').run(b.role, id);
+    if (b.role && b.role !== u.role) {
+      db.prepare('UPDATE users SET role = ? WHERE id = ?').run(b.role, id);
+      // A change of authority takes effect from a fresh sign-in.
+      db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
+    }
     if (b.status) {
       db.prepare('UPDATE users SET status = ? WHERE id = ?').run(b.status, id);
       if (b.status === 'disabled') db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
     }
-    audit(ctx.user.id, 'user.update', `${u.email} ${JSON.stringify({ role: b.role, status: b.status })}`);
+    audit(ctx.user.id, 'user.update', `user #${id} ${JSON.stringify({ role: b.role, status: b.status })}`);
     send(ctx.res, 200, { ok: true });
   });
 
@@ -84,7 +91,7 @@ function register(router, { db, config, requireAdmin, companies, audit, mailer, 
     const now = Date.now();
     db.prepare('INSERT INTO password_resets (id, user_id, created_by, created_at, expires_at) VALUES (?, ?, ?, ?, ?)')
       .run(tokenId(token), id, ctx.user.id, now, now + 3600e3);
-    audit(ctx.user.id, 'user.reset-link', u.email);
+    audit(ctx.user.id, 'user.reset-link', `user #${id}`);
     const pathAndHash = '/app.html#/reset?token=' + token;
     let emailed = false;
     if (mailer.enabled) {
@@ -92,16 +99,17 @@ function register(router, { db, config, requireAdmin, companies, audit, mailer, 
       const m = mailer.resetEmail({ name: full.name, url: mailer.link(pathAndHash), minutes: 60 });
       emailed = (await mailer.send({ to: full.email, ...m })).sent;
     }
-    send(ctx.res, 200, { path: pathAndHash, expiresAt: now + 3600e3, emailed });
+    // A link that was emailed stays between the server and the member; staff
+    // only see it when it could not be sent and must be handed over by hand.
+    send(ctx.res, 200, emailed ? { expiresAt: now + 3600e3, emailed } : { path: pathAndHash, expiresAt: now + 3600e3, emailed });
   });
 
   router.delete('/api/admin/users/:id', requireAdmin, async (ctx) => {
     const id = intId(ctx.params.id);
     if (id === ctx.user.id) fail(400, 'Delete your own account from Settings instead.');
-    const u = db.prepare('SELECT email FROM users WHERE id = ?').get(id);
-    if (!u) fail(404, 'No such user.');
-    db.prepare('DELETE FROM users WHERE id = ?').run(id);
-    audit(ctx.user.id, 'user.delete', u.email);
+    if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id)) fail(404, 'No such user.');
+    eraseUser(db, id);
+    audit(ctx.user.id, 'user.delete', `user #${id}`);
     send(ctx.res, 200, { ok: true });
   });
 
@@ -109,9 +117,9 @@ function register(router, { db, config, requireAdmin, companies, audit, mailer, 
   router.get('/api/admin/posts', requireAdmin, async (ctx) => {
     const filter = ctx.query.get('filter') || 'all';
     const where = filter === 'hidden' ? 'p.hidden = 1' : filter === 'reported'
-      ? "EXISTS (SELECT 1 FROM reports r WHERE r.kind = 'post' AND r.target_id = p.id AND r.status = 'open')" : '1 = 1';
+       ? "EXISTS (SELECT 1 FROM reports r WHERE r.kind = 'post' AND r.target_id = p.id AND r.target_created_at = p.created_at AND r.status = 'open')" : '1 = 1';
     const rows = db.prepare(`SELECT p.id, p.tag, p.body, p.link, p.hidden, p.created_at, u.email, u.name,
-        (SELECT COUNT(*) FROM reports r WHERE r.kind = 'post' AND r.target_id = p.id AND r.status = 'open') AS reports,
+        (SELECT COUNT(*) FROM reports r WHERE r.kind = 'post' AND r.target_id = p.id AND r.target_created_at = p.created_at AND r.status = 'open') AS reports,
         (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = p.id) AS likes
       FROM posts p JOIN users u ON u.id = p.user_id WHERE ${where} ORDER BY p.id DESC LIMIT 100`).all();
     send(ctx.res, 200, { posts: rows.map((r) => ({ ...r, hidden: !!r.hidden })) });
@@ -129,8 +137,8 @@ function register(router, { db, config, requireAdmin, companies, audit, mailer, 
 
   router.delete('/api/admin/posts/:id', requireAdmin, async (ctx) => {
     const id = intId(ctx.params.id);
+    closeReportsFor(db, 'post', id);
     if (!db.prepare('DELETE FROM posts WHERE id = ?').run(id).changes) fail(404, 'No such post.');
-    db.prepare("UPDATE reports SET status = 'resolved', resolved_at = ? WHERE kind = 'post' AND target_id = ? AND status = 'open'").run(Date.now(), id);
     audit(ctx.user.id, 'post.delete', String(id));
     send(ctx.res, 200, { ok: true });
   });
@@ -140,12 +148,14 @@ function register(router, { db, config, requireAdmin, companies, audit, mailer, 
     const status = ctx.query.get('status') === 'resolved' ? 'resolved' : 'open';
     const kind = ctx.query.get('kind') === 'error' ? 'error' : 'member';
     const rows = db.prepare(`SELECT r.*, u.email AS reporter,
-        CASE r.kind WHEN 'post' THEN (SELECT body FROM posts WHERE id = r.target_id)
-                    WHEN 'reply' THEN (SELECT body FROM replies WHERE id = r.target_id) END AS content
+        CASE r.kind WHEN 'post' THEN (SELECT body FROM posts WHERE id = r.target_id AND created_at = r.target_created_at)
+                    WHEN 'reply' THEN (SELECT body FROM replies WHERE id = r.target_id AND created_at = r.target_created_at) END AS live,
+        r.snapshot AS content
       FROM reports r LEFT JOIN users u ON u.id = r.reporter_id
       WHERE r.status = ? AND ${kind === 'error' ? "r.kind = 'error'" : "r.kind != 'error'"}
       ORDER BY r.id DESC LIMIT 200`).all(status);
-    send(ctx.res, 200, { reports: rows.map((r) => ({ ...r, detail: r.detail ? safeParse(r.detail) : null })) });
+    send(ctx.res, 200, { reports: rows.map((r) => ({ ...r, content: r.live != null ? r.live : (r.content || (r.kind === 'error' ? null : '(removed)')),
+      targetGone: r.kind !== 'error' && r.live == null, live: undefined, detail: r.detail ? safeParse(r.detail) : null })) });
   });
 
   router.patch('/api/admin/reports/:id', requireAdmin, async (ctx) => {
@@ -154,9 +164,11 @@ function register(router, { db, config, requireAdmin, companies, audit, mailer, 
     const status = b.status === 'open' ? 'open' : 'resolved';
     if (!db.prepare('UPDATE reports SET status = ?, resolved_at = ? WHERE id = ?').run(status, status === 'resolved' ? Date.now() : null, id).changes) fail(404, 'No such report.');
     if (b.hideTarget) {
-      const r = db.prepare('SELECT kind, target_id FROM reports WHERE id = ?').get(id);
-      if (r && r.kind === 'post') db.prepare('UPDATE posts SET hidden = 1 WHERE id = ?').run(r.target_id);
-      if (r && r.kind === 'reply') db.prepare('UPDATE replies SET hidden = 1 WHERE id = ?').run(r.target_id);
+      // Only the exact post or reply that was reported, never a newer one
+      // that happens to reuse its id.
+      const r = db.prepare('SELECT kind, target_id, target_created_at FROM reports WHERE id = ?').get(id);
+      if (r && r.kind === 'post') db.prepare('UPDATE posts SET hidden = 1 WHERE id = ? AND created_at = ?').run(r.target_id, r.target_created_at);
+      if (r && r.kind === 'reply') db.prepare('UPDATE replies SET hidden = 1 WHERE id = ? AND created_at = ?').run(r.target_id, r.target_created_at);
     }
     audit(ctx.user.id, 'report.' + status, String(id));
     send(ctx.res, 200, { ok: true });

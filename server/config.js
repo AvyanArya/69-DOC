@@ -38,6 +38,10 @@ module.exports = {
   // Youngest age allowed to sign up. Confirm with a lawyer for each country
   // you serve (UAE PDPL / DIFC / ADGM; UK GDPR and the Children's Code).
   MIN_AGE: Math.max(13, Number(env.MIN_AGE || 16)),
+  // Public sign-up needs working email (so every address is confirmed). On by
+  // default for production: without RESEND_API_KEY, MAIL_FROM and PUBLIC_URL,
+  // sign-up answers "not open yet" instead of creating unconfirmed accounts.
+  REQUIRE_EMAIL_FOR_SIGNUP: flag(env.REQUIRE_EMAIL_FOR_SIGNUP, isPublicProd),
   // Admins must turn on two-step sign-in before using the admin API.
   REQUIRE_ADMIN_2FA: flag(env.REQUIRE_ADMIN_2FA, isProd),
   // Automatic database snapshots (hours between them; 0 turns them off) and how

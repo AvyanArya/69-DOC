@@ -57,7 +57,7 @@ the Starter plan, about US$7 a month), and this GitHub repository.
    needed). It should say `"ok":true` and `"env":"staging"`.
 5. Open the site, enter any username and the site password, sign up, then in
    Render's **Shell** tab run `node scripts/make-admin.js <your email>` and open
-   `/admin-portal.html`. The overview
+   `/admin-portal.html` (sign in to the app first; the portal is only served to admins). The overview
    shows the environment, whether email is on, and the site password.
 
 **Share with the team**: send the URL and the site password separately

@@ -48,7 +48,7 @@ stuck to the control, so filled surfaces use `--nova-fill`
 ## Where the real code lives
 
 `landing.html` is the source of truth for the site. It is fed through
-`build-site.py` → the sub-pages → `build-onefile.py` → `lumera.html` →
+`build-site.py` → the sub-pages → `build-onefile.py` → `offline/lumera-offline.html` →
 `sync-public.sh` → `public/`. The app is `Lumera.html`; the admin portal is
 `admin-portal.html`.
 

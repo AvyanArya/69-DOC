@@ -11,8 +11,27 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 function createMailer({ config, fetchImpl = globalThis.fetch, log = console }) {
   const enabled = !!(config.RESEND_API_KEY && config.MAIL_FROM && config.PUBLIC_URL);
 
-  async function send({ to, subject, text, html }) {
+  // Counted so the admin overview can show delivery trouble; never the content.
+  const stats = { sent: 0, failed: 0, lastError: null, lastErrorAt: null };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  // Up to three attempts for network errors, rate limits and provider faults;
+  // a rejected message (4xx other than 429) is not retried.
+  async function send(msg) {
     if (!enabled) return { sent: false, reason: 'not-configured' };
+    let last;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt) await sleep(attempt * (config.MAIL_RETRY_MS ?? 700));
+      last = await sendOnce(msg);
+      if (last.sent) { stats.sent++; return last; }
+      const code = Number(String(last.reason).replace('provider-', '')) || 0;
+      if (last.reason !== 'network' && code !== 429 && code < 500) break;
+    }
+    stats.failed++; stats.lastError = last.reason; stats.lastErrorAt = Date.now();
+    return last;
+  }
+
+  async function sendOnce({ to, subject, text, html }) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 8000);
     try {
@@ -72,7 +91,7 @@ function createMailer({ config, fetchImpl = globalThis.fetch, log = console }) {
     return { subject, text, html };
   }
 
-  return { enabled, send, link, resetEmail, verifyEmail, existsEmail };
+  return { enabled, send, link, resetEmail, verifyEmail, existsEmail, stats };
 }
 
 module.exports = { createMailer };

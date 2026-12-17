@@ -26,8 +26,19 @@ const freePort = () => new Promise((r) => { const s = net.createServer(); s.list
   const page = await browser.newPage({ viewport: { width: 1280, height: 860 } });
   const errs = []; page.on('pageerror', (e) => errs.push(e.message));
   const ok = (cond, msg) => { if (!cond) { console.error('FAIL ' + msg); process.exitCode = 1; } else console.log('ok   ' + msg); };
+  ok((await page.goto(base + '/admin-portal.html')).status() === 404, 'the portal page is not served to someone signed out');
+  const appLogin = async (code) => {
+    await page.goto(base + '/app.html#/login'); await page.locator('#loader').waitFor({ state: 'detached' }).catch(() => {});
+    await page.fill('input[name=email]', 'admin@2fa.test'); await page.fill('input[name=password]', 'admin long password');
+    await page.locator('form button[type=submit]').click();
+    if (code) {
+      await page.locator('input[name=one-time-code]').waitFor({ timeout: 8000 });
+      await page.fill('input[name=one-time-code]', code); await page.locator('form button[type=submit]').click();
+    }
+    await page.waitForFunction(() => !location.hash.startsWith('#/login'), null, { timeout: 8000 });
+  };
+  await appLogin();
   await page.goto(base + '/admin-portal.html'); await page.waitForTimeout(1500);
-  await page.fill('#gEmail', 'admin@2fa.test'); await page.fill('#gPass', 'admin long password'); await page.click('#gBtn');
   await page.locator('#gate2fa').waitFor({ state: 'visible', timeout: 8000 });
   const secret = (await page.textContent('#g2Secret')).replace(/\s/g, '');
   ok(/^[A-Z2-7]{32}$/.test(secret), 'setup screen shows a base32 key');
@@ -38,14 +49,12 @@ const freePort = () => new Promise((r) => { const s = net.createServer(); s.list
   await page.getByText('These figures come straight from the database').waitFor({ timeout: 8000 });
   ok(true, 'portal opens after two-step sign-in is turned on');
   await page.evaluate(() => fetch('/api/auth/logout', { method: 'POST', headers: { 'X-Lumera': '1' } }));
-  await page.goto(base + '/admin-portal.html'); await page.waitForTimeout(1500);
-  await page.fill('#gEmail', 'admin@2fa.test'); await page.fill('#gPass', 'admin long password'); await page.click('#gBtn');
-  await page.locator('#gCodeRow').waitFor({ state: 'visible', timeout: 8000 });
-  ok(true, 'sign-in asks for the code');
+  await appLogin(totp.codeFor(secret, totp.stepAt() + 1));
+  ok(true, 'app sign-in asks for the code and accepts it');
   if (shots) await page.screenshot({ path: path.join(shots, 'admin-2fa-code.png') });
-  await page.fill('#gCode', totp.codeFor(secret, totp.stepAt() + 1)); await page.click('#gBtn');
+  await page.goto(base + '/admin-portal.html');
   await page.getByText('These figures come straight from the database').waitFor({ timeout: 8000 });
-  ok(true, 'the code signs in');
+  ok(true, 'the portal opens after signing in with the code');
   ok(!errs.length, 'no page errors ' + errs.join('; '));
   await browser.close(); srv.kill(); fs.rmSync(dataDir, { recursive: true, force: true });
 })();

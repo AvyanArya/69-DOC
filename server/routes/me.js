@@ -4,6 +4,7 @@
 const { fail, send, readJson, newPassword } = require('../http');
 const { encrypt, decrypt, hashPassword, verifyPassword } = require('../security');
 const { userView } = require('./auth');
+const { eraseUser } = require('../db');
 
 const STATE_LIMIT = 512 * 1024;
 // Only these keys are kept, so the store cannot become a dumping ground.
@@ -92,13 +93,7 @@ function register(router, { db, key, limit, requireUser }) {
     if (!(await verifyPassword(String(b.password || '').slice(0, 200), ctx.user.password_hash))) fail(400, 'Enter your password to delete your account.');
     // Feedback is kept anonymously by design (user_id SET NULL), but the
     // contact details someone typed into it are theirs: remove the lot.
-    db.exec('BEGIN');
-    try {
-      db.prepare('DELETE FROM feedback WHERE user_id = ?').run(ctx.user.id);
-      db.prepare('UPDATE reports SET detail = \'\' WHERE reporter_id = ?').run(ctx.user.id);
-      db.prepare('DELETE FROM users WHERE id = ?').run(ctx.user.id);
-      db.exec('COMMIT');
-    } catch (err) { db.exec('ROLLBACK'); throw err; }
+    eraseUser(db, ctx.user.id);
     ctx.res.setHeader('Set-Cookie', 'lm_sid=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
     send(ctx.res, 200, { ok: true });
   });

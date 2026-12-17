@@ -68,6 +68,8 @@ test('F-01 admin is granted and revoked only from the server (make-admin)', asyn
   await c('POST', '/api/auth/signup', { name: 'Real Admin', email: 'real@example.com', password: PW, consent: true, birthMonth: '2000-01' });
   assert.equal(setRole(handler.db, 'nobody@example.com', 'admin'), null);
   setRole(handler.db, 'real@example.com', 'admin');
+  assert.equal((await c('GET', '/api/admin/overview')).status, 401, 'promotion signs the person out too');
+  await c('POST', '/api/auth/login', { email: 'real@example.com', password: PW });
   assert.equal((await c('GET', '/api/admin/overview')).status, 200);
   setRole(handler.db, 'real@example.com', 'user');
   assert.equal((await c('GET', '/api/auth/me')).status, 401, 'revoking signs the person out');
@@ -231,6 +233,7 @@ test('F-03 closed: with email on, sign-up answers the same for new and existing 
 test('2FA: admins must set up two-step sign-in; codes are required, checked and single use', async () => {
   const c = await verified('admin2@example.com', 'Admin Two');
   require('../db').setRole(h2.db, 'admin2@example.com', 'admin');
+  await c('POST', '/api/auth/login', { email: 'admin2@example.com', password: PW });
   let r = await c('GET', '/api/admin/overview');
   assert.equal(r.status, 403); assert.equal(r.data.code, 'setup_2fa');
   assert.equal((await client2()('POST', '/api/auth/2fa/setup', {})).status, 401);

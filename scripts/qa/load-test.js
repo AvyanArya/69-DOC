@@ -14,7 +14,9 @@ const pct = (a, p) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 
 (async () => {
   const port = await freePort(); const base = `http://127.0.0.1:${port}`;
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lumera-load-'));
-  const srv = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, stdio: 'ignore', env: { ...process.env, PORT: String(port), HOST: '127.0.0.1',
+  // Never inherit real credentials: outbound services stay off.
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(RESEND_|B2_|LOGO_DEV|BRANDFETCH|MAIL_FROM|SITE_PASSWORD|DATA_ENCRYPTION_KEY|ADMIN_)/.test(k)));
+  const srv = spawn(process.execPath, ['server/index.js'], { cwd: ROOT, stdio: 'ignore', env: { ...clean, RESEND_API_KEY: '', BACKUP_EVERY_HOURS: '0', PORT: String(port), HOST: '127.0.0.1',
     NODE_ENV: 'production', APP_ENV: 'staging', DATA_DIR: dataDir, DATA_ENCRYPTION_KEY: '55'.repeat(32), TRUST_PROXY: 'true', COOKIE_SECURE: 'false', LOG_REQUESTS: 'false', LOGO_LOOKUPS: 'false' } });
   for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/api/health')).ok) break; } catch (e) { /* */ } await sleep(100); }
   const lat = {}; const errors = {};
@@ -32,7 +34,11 @@ const pct = (a, p) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 
     const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
     let jar = await call('signup', ip, '', 'POST', '/api/auth/signup', { name: 'Load ' + i, email: `load${i}@load.test`, password: 'load test password ' + i, consent: true, birthMonth: '2000-01' });
     await call('save-state', ip, jar, 'PUT', '/api/me/state', { state: { onboarded: true, profile: { income: 2000 + i }, expenses: { rent: 700, food: 250, fun: 120 }, goals: [{ name: 'Laptop', target: 900, saved: i % 900 }] } });
-    await call('read-state', ip, jar, 'GET', '/api/me/state');
+    // Each account must get back its own figures, not someone else's.
+    const t = performance.now();
+    const rs = await fetch(base + '/api/me/state', { headers: { 'X-Lumera': '1', 'X-Forwarded-For': ip, Cookie: jar } }).then((r) => r.json()).catch(() => null);
+    (lat['read-state'] = lat['read-state'] || []).push(performance.now() - t);
+    if (!rs || !rs.state || rs.state.profile.income !== 2000 + i) errors['read-state wrong data'] = (errors['read-state wrong data'] || 0) + 1;
     await call('feed', ip, jar, 'GET', '/api/community/feed');
     await call('home-page', ip, jar, 'GET', '/');
     jar = await call('login', ip, jar, 'POST', '/api/auth/login', { email: `load${i}@load.test`, password: 'load test password ' + i });
@@ -46,4 +52,5 @@ const pct = (a, p) => a.length ? a[Math.min(a.length - 1, Math.floor(a.length * 
   console.log('errors', JSON.stringify(errors));
   console.log('database size', (fs.statSync(path.join(dataDir, 'lumera.db')).size / 1024 / 1024).toFixed(1), 'MB; server memory not sampled');
   srv.kill(); fs.rmSync(dataDir, { recursive: true, force: true });
+  if (Object.keys(errors).length) { console.error('FAIL: errors during the load test'); process.exitCode = 1; }
 })();

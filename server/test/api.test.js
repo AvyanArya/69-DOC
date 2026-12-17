@@ -135,6 +135,8 @@ test('community: profile, posts, likes, replies, members, connections', async ()
   r = await alice('PUT', '/api/community/profile', { displayName: 'Alice A', headline: 'Saving for a flat', linkedin: 'https://evil.example/x' });
   assert.equal(r.status, 400);
   r = await alice('PUT', '/api/community/profile', { displayName: 'Alice A', headline: 'Saving for a flat', linkedin: 'https://www.linkedin.com/in/alice' });
+  assert.equal(r.data.profile.listed, false, 'the directory is opt-in: leaving it out means unlisted');
+  r = await alice('PUT', '/api/community/profile', { displayName: 'Alice A', headline: 'Saving for a flat', linkedin: 'https://www.linkedin.com/in/alice', listed: true });
   assert.equal(r.status, 200);
   r = await bob('PUT', '/api/community/profile', { displayName: 'Bob B', listed: true });
   assert.equal(r.status, 200);
@@ -182,6 +184,9 @@ test('admin routes are closed to members and open to admins', async () => {
   assert.equal(r.data.user.isAdmin, false);
   assert.equal((await boss('GET', '/api/admin/overview')).status, 403);
   require('../db').setRole(handler.db, 'boss@example.com', 'admin');
+  // A role change signs the person out; the new role applies from a fresh sign-in.
+  assert.equal((await boss('GET', '/api/admin/overview')).status, 401);
+  await boss('POST', '/api/auth/login', { email: 'boss@example.com', password: 'boss password 123' });
   r = await boss('GET', '/api/admin/overview');
   assert.equal(r.status, 200);
   assert.equal(r.data.users, 3);
@@ -199,6 +204,12 @@ test('admin routes are closed to members and open to admins', async () => {
   assert.deepEqual(r.data.flags, { community: false });
   r = await anon('GET', '/api/config');
   assert.deepEqual(r.data.flags, { community: false });
+  // The switch is enforced by the server, not only hidden in the app.
+  r = await alice('GET', '/api/community/feed');
+  assert.equal(r.status, 403); assert.equal(r.data.code, 'community_closed');
+  assert.equal((await alice('POST', '/api/community/posts', { body: 'while closed' })).status, 403);
+  r = await boss('PUT', '/api/admin/config', { flags: { community: true } });
+  assert.equal((await alice('GET', '/api/community/feed')).status, 200);
 
   r = await boss('GET', '/api/admin/users?q=bob');
   const bobId = r.data.users[0].id;

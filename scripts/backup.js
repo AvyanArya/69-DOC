@@ -19,7 +19,8 @@ const { open } = require('../server/db');
 
 const { snapshot } = require('../server/backups');
 const dest = path.resolve(process.argv[2] || path.join(config.DATA_DIR, 'backups'));
-const keep = Math.max(1, Number(process.env.KEEP || 14));
+const keep = Number(process.env.KEEP || 14);
+if (!Number.isInteger(keep) || keep < 2) { console.error('KEEP must be a whole number of at least 2.'); process.exit(2); }
 const src = path.join(config.DATA_DIR, 'lumera.db');
 if (!fs.existsSync(src)) { console.error(`No database at ${src}`); process.exit(1); }
 const db = open(src);

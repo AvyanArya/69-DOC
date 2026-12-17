@@ -24,7 +24,7 @@ It provides:
 The hosted app (`public/app.html`) **always uses the server**. If it cannot
 reach it, it says so and offers a retry; it never falls back to the
 password-less browser-only mode. That mode exists only in the offline files
-(`lumera.html` and `dist-previews/`, opened from disk).
+(`offline/lumera-offline.html` and `dist-previews/`, opened from disk).
 
 Deployment, staging and rollback are in **[DEPLOY.md](DEPLOY.md)**. What is
 left before launch is in **[LAUNCH.md](LAUNCH.md)**.
@@ -70,6 +70,7 @@ To use a settings file: copy `.env.example` to `.env` and run
 | `DATA_ENCRYPTION_KEY` | none | **Required with `NODE_ENV=production`.** 32 bytes as 64 hex characters or base64. Encrypts every member's saved figures. See section 4. |
 | `ADMIN_EMAILS` | none | **Retired and ignored.** An email address never grants admin (whoever signed up first with it would take over). Use `scripts/make-admin.js`. |
 | `SESSION_TTL_DAYS` | `30` | How long a sign-in lasts. |
+| `REQUIRE_EMAIL_FOR_SIGNUP` | `true` when `APP_ENV=production` | Sign-up answers "not open yet" until email (Resend) is configured, so every account confirms its address. With email on, older unconfirmed accounts get a link at their next log-in. |
 | `MIN_AGE` | `16` | Youngest age that can sign up, checked from month and year of birth (never stored). At least 13. |
 | `REQUIRE_ADMIN_2FA` | `true` in production | Admins must turn on two-step sign-in before the admin API opens. Lost phone: `node scripts/make-admin.js <email> --reset-2fa`. |
 | `BACKUP_EVERY_HOURS` | `24` in production, else `0` | Automatic snapshots into `DATA_DIR/backups`; the portal also has **Back up now**. |
@@ -82,7 +83,7 @@ To use a settings file: copy `.env.example` to `.env` and run
 | `SITE_PASSWORD` | none | Locks the whole site behind one password (HTTP Basic, any username). For the team preview. `/api/health` stays open. Wrong guesses are rate limited. |
 | `NOINDEX` | on unless `APP_ENV=production` | `X-Robots-Tag: noindex` on every response and a `robots.txt` that disallows everything. |
 | `FEEDBACK_ENABLED` | on unless `APP_ENV=production` | The in-app *Feedback* button and `POST /api/feedback`. |
-| `SERVE_PREVIEWS` | on unless `APP_ENV=production` | Serve the design previews and the offline single-file build (`/lumera.html`, `/previews/`, `/ui-styles.html`). Production answers 404. |
+| `SERVE_PREVIEWS` | on unless `APP_ENV=production` | Serve the design previews and the offline single-file build (`/lumera-offline.html`, `/previews/`, `/ui-styles.html`). Production answers 404. |
 | `LOG_REQUESTS` | on when `NODE_ENV=production` | One JSON line per API request on stdout: time, request id, method, path, status, duration, member id. |
 | `LOGO_DEV_SECRET_KEY`, `LOGO_DEV_PUBLISHABLE_KEY`, `BRANDFETCH_CLIENT_ID` | none | Optional, server-side only. Better company logos. |
 | `LOGO_LOOKUPS` | `true` | `false` stops all outbound logo lookups (members see monograms). |
@@ -112,7 +113,10 @@ Admins cannot remove their own admin role or disable their own account.
 
 ### The admin portal
 
-Open `/admin-portal.html` (also `/admin.html`) and sign in with an admin
+Sign in to the app with an admin account first, then open `/admin-portal.html`
+(also `/admin`). The page is not in `public/`: the server serves it from
+`server/static/` to signed-in admins only and answers "not found" to everyone
+else. Admin sessions last 12 hours. Sign in with an admin
 account. The page is public but only shows a sign-in form; every admin API
 call is checked on the server (`401` signed out, `403` for members). The
 in-app *Analytics* page is also admin-only, decided by the server.
@@ -151,7 +155,7 @@ the same tab.
 ### No server, no portal
 
 The admin portal only runs against the server. Opened from disk or on a
-static host it says it needs the server. The single-file build (`lumera.html`)
+static host it says it needs the server. The single-file build (`offline/lumera-offline.html`)
 does not include the portal at all: its `#/admin` route shows a short note.
 There are no offline team keys (they were checked in the browser, so anyone
 could get past them, and their hashes were public).
@@ -263,7 +267,7 @@ What is enforced, and where it is tested (`server/test/*.test.js`):
 
 ```bash
 npm ci            # once, or after package-lock.json changes
-npm run build     # landing.html -> site pages -> lumera.html -> public/
+npm run build     # landing.html -> site pages -> offline/lumera-offline.html -> public/
 npm run check     # public/ matches the sources, then the API tests
 npm test          # API and security tests only (30)
 npm run e2e       # real server + Chromium: every page, the main journeys, accessibility
@@ -278,7 +282,8 @@ What the build does:
 - `build-site.py` generates the marketing, legal and 404 pages from
   `landing.html` and `legal-content.py`.
 - `build-onefile.py` bundles the site, app and admin portal into the offline
-  file `lumera.html`.
+  file `offline/lumera-offline.html` (renamed from lumera.html, which clashed with
+  Lumera.html on macOS and Windows).
 - `build-app.py` writes `public/app.html`, `public/app.css` and
   `public/vendor/`: the JSX compiled ahead of time, Tailwind compiled to CSS,
   React served from our own origin, and a stricter policy than the editable
