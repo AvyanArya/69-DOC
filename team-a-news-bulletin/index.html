@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LUMERA NEWS — Rate Rise Bulletin</title>
+<title>TEAM A NEWS — Rate Rise Bulletin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
 <script>
 /* ===== CONFIG: all editable content lives here ===== */
 const CONFIG = {
-  channel: "LUMERA NEWS",
+  channel: "TEAM A NEWS",        // on-screen wordmark (last word shows in red)
+  channelTitle: "Team A News",   // used in straps and the script
   city: "DUBAI",
   anchorName: "[ANCHOR NAME]",
   explainerName: "[EXPLAINER NAME]",
@@ -25,7 +26,7 @@ const CONFIG = {
     3:{label:"EXPLAINER", head:"WHY? INFLATION ABOVE TARGET", sub:"Higher rates aim to cool prices"},
     4:{label:"YOUR MONEY", head:"WHAT IT MEANS FOR MORTGAGES", sub:"Variable rates rise first"},
     5:{label:"WHAT NEXT", head:"WHAT TO WATCH", sub:"Guidance and inflation data"},
-    6:{label:"LUMERA NEWS", head:"{ANCHOR}", sub:"Lumera News"}
+    6:{label:"{CHANNEL_UP}", head:"{ANCHOR}", sub:"{CHANNEL}"}
   },
   closingStrap: "Rates up a quarter point to 4.25%"
 };
@@ -180,7 +181,7 @@ section.active{opacity:1;visibility:visible}
   <div class="table"></div>
   <div class="panel ots"><div class="k">TOP STORY</div><div class="h" data-fill="headline"></div><div class="big">4.25%</div></div>
   <div class="sting" id="sting"><div class="band"></div><div class="logo" data-fill="channel"></div></div>
-  <template class="notes">ANCHOR: Good evening, and welcome to Lumera News. I'm [ANCHOR NAME]. Our top story tonight: [CENTRAL BANK] has raised interest rates by a quarter of a percentage point, to 4.25%. To explain what that means for you, here's our economics correspondent, [EXPLAINER NAME].</template>
+  <template class="notes">ANCHOR: Good evening, and welcome to [CHANNEL]. I'm [ANCHOR NAME]. Our top story tonight: [CENTRAL BANK] has raised interest rates by a quarter of a percentage point, to 4.25%. To explain what that means for you, here's our economics correspondent, [EXPLAINER NAME].</template>
 </section>
 
 <!-- ===== Slide 2: Handover / correspondent report ===== -->
@@ -205,11 +206,11 @@ section.active{opacity:1;visibility:visible}
     <div class="val" id="inflVal"></div><div class="lab" id="inflLab"></div>
   </div>
   <div class="chain">
-    <div class="panel step build" style="position:relative" data-b="1"><div class="n">1</div><div class="k">Dearer money</div></div>
-    <div class="panel step build" style="position:relative" data-b="2"><div class="n">2</div><div class="k">Less spending</div></div>
-    <div class="panel step build" style="position:relative" data-b="3"><div class="n">3</div><div class="k">Price rises slow</div></div>
+    <div class="panel step build" style="position:relative" data-b="2"><div class="n">1</div><div class="k">Dearer money</div></div>
+    <div class="panel step build" style="position:relative" data-b="3"><div class="n">2</div><div class="k">Less spending</div></div>
+    <div class="panel step build" style="position:relative" data-b="4"><div class="n">3</div><div class="k">Price rises slow</div></div>
   </div>
-  <div class="stamp build-stamp" data-b="3">Can take 1–2 years</div>
+  <div class="stamp build-stamp" data-b="4">Can take 1–2 years</div>
   <template class="notes">EXPLAINER: The reason is inflation. Prices are rising faster than the bank's 2% target. Dearer money means people and firms spend less, and price rises slow, although that can take a year or two.</template>
 </section>
 
@@ -229,11 +230,11 @@ section.active{opacity:1;visibility:visible}
 </section>
 
 <!-- ===== Slide 5: What next ===== -->
-<section data-slide="5" data-segment="WHAT NEXT" data-builds="3">
+<section data-slide="5" data-segment="WHAT NEXT" data-builds="4">
   <div class="wn">
-    <div class="panel item build" data-b="1"><div class="c">✓</div><div class="k">The bank's guidance</div></div>
-    <div class="panel item build" data-b="2"><div class="c">✓</div><div class="k">Next inflation figures</div></div>
-    <div class="q build" data-b="3">Last rise, or the first of several?</div>
+    <div class="panel item build" data-b="2"><div class="c">✓</div><div class="k">The bank's guidance</div></div>
+    <div class="panel item build" data-b="3"><div class="c">✓</div><div class="k">Next inflation figures</div></div>
+    <div class="q build" data-b="4">Last rise, or the first of several?</div>
   </div>
   <template class="notes">EXPLAINER: What to watch now is the bank's guidance and the next inflation figures. They'll tell us whether this is the last rise, or the first of several. [ANCHOR NAME]?</template>
 </section>
@@ -258,14 +259,14 @@ section.active{opacity:1;visibility:visible}
 <script>
 /* ===== Helpers & content fill ===== */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const sub=t=>t.replaceAll("{BANK}",CONFIG.centralBank).replaceAll("{ANCHOR}",CONFIG.anchorName).replaceAll("{EXPLAINER}",CONFIG.explainerName);
+const sub=t=>t.replaceAll("{CHANNEL_UP}",CONFIG.channel).replaceAll("{CHANNEL}",CONFIG.channelTitle).replaceAll("{BANK}",CONFIG.centralBank).replaceAll("{ANCHOR}",CONFIG.anchorName).replaceAll("{EXPLAINER}",CONFIG.explainerName);
 const fmt=(n,d=0)=>n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
 const fill={channel:CONFIG.channel,headline:sub("{BANK} raises interest rates"),closing:CONFIG.closingStrap};
 $$("[data-fill]").forEach(e=>e.textContent=fill[e.dataset.fill]);
-const [w1,...wr]=CONFIG.channel.split(" ");$("#wordmark").innerHTML=`${w1} <b>${wr.join(" ")}</b>`;
+const wm=CONFIG.channel.split(" "),wl=wm.pop();$("#wordmark").innerHTML=`${wm.join(" ")} <b>${wl}</b>`;
 $("#clockC").textContent=CONFIG.city;
 const slides=$$("section[data-slide]"), N=slides.length;
-const NOTES=slides.map(s=>sub(s.querySelector("template.notes").innerHTML.replaceAll("[ANCHOR NAME]","{ANCHOR}").replaceAll("[EXPLAINER NAME]","{EXPLAINER}").replaceAll("[CENTRAL BANK]","{BANK}")).replaceAll("&amp;","&"));
+const NOTES=slides.map(s=>sub(s.querySelector("template.notes").innerHTML.replaceAll("[ANCHOR NAME]","{ANCHOR}").replaceAll("[EXPLAINER NAME]","{EXPLAINER}").replaceAll("[CENTRAL BANK]","{BANK}").replaceAll("[CHANNEL]","{CHANNEL}")).replaceAll("&amp;","&"));
 
 /* ===== Stage scaling (letterboxed 16:9) ===== */
 function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);$("#stage").style.transform=`scale(${s})`}
@@ -326,8 +327,8 @@ function animateRate(){cancelAnimationFrame(rateAnim);const el=$("#rateNum"),t0=
  (function f(now){const p=reduce?1:Math.min(1,(now-t0-500)/D);const q=p<0?0:1-Math.pow(1-p,3);el.textContent=(a+(b-a)*q).toFixed(2)+"%";if(p<1)rateAnim=requestAnimationFrame(f)})(t0)}
 function setStrap(){const s=CONFIG.straps[cur+1],el=$("#strap");
  let head=sub(s.head),sb=s.sub,lab=s.label;
- if(cur===5&&step>=1){head=CONFIG.closingStrap;sb=sub("{ANCHOR} · Lumera News");lab="SUMMARY"}
- if(cur===0){head=sub("{ANCHOR}");sb="Lumera News";lab="BREAKING"}
+ if(cur===5&&step>=1){head=CONFIG.closingStrap;sb=sub("{ANCHOR} · {CHANNEL}");lab="SUMMARY"}
+ if(cur===0){head=sub("{ANCHOR}");sb=CONFIG.channelTitle;lab="BREAKING"}
  $("#sLab").textContent=lab;$("#sHead").textContent=head;$("#sSub").textContent=sb;
  el.classList.remove("wipe");void el.offsetWidth;el.classList.add("wipe");$("#strap").style.visibility=(cur===5&&step>=2)?"hidden":"visible"}
 function render(isNew){
@@ -356,21 +357,21 @@ function toggleAuto(on=!auto){auto=on;$("#autoflag").style.display=auto?"block":
  const rem=Math.max(0,total-elapsed);$("#cd i").style.transform=`scaleX(${rem/total})`;$("#cdlabel").textContent=(auto?"AUTO · ":"")+Math.ceil(rem)+"s";requestAnimationFrame(loop)})(performance.now());
 
 /* ===== Presenter view (BroadcastChannel) ===== */
-const bc="BroadcastChannel" in window?new BroadcastChannel("lumera-bulletin"):null;
+const bc="BroadcastChannel" in window?new BroadcastChannel("news-bulletin"):null;
 function broadcast(){bc&&bc.postMessage({type:"state",cur,step,builds:builds(cur),elapsed,total,auto,N,titles:slides.map(s=>CONFIG.straps[s.dataset.slide].label+" — "+sub(CONFIG.straps[s.dataset.slide].head)),notes:NOTES,anchor:CONFIG.anchorName,explainer:CONFIG.explainerName})}
 setInterval(()=>auto&&broadcast(),1000);
 if(bc)bc.onmessage=e=>{const m=e.data;if(m.type==="cmd"){if(m.cmd==="next")next();if(m.cmd==="prev")prev();if(m.cmd==="auto")toggleAuto();if(m.cmd==="hello")broadcast();scheduleAuto()}};
-function presenter(){const w=open("","lumera-presenter","width=1100,height=760");if(!w)return;
- w.document.open();w.document.write(`<!DOCTYPE html><html><head><title>Presenter — LUMERA NEWS</title><style>
+function presenter(){const w=open("","bulletin-presenter","width=1100,height=760");if(!w)return;
+ w.document.open();w.document.write(`<!DOCTYPE html><html><head><title>Presenter — ${CONFIG.channel}</title><style>
  body{margin:0;font:18px system-ui,Arial,sans-serif;background:#0b1220;color:#fff;padding:20px}h1{font:700 24px 'Arial Narrow',sans-serif;margin:0 0 10px;color:#e0182d}
  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.box{background:#16213a;padding:16px;border-radius:6px}.k{font-size:13px;letter-spacing:.2em;color:#9fb0cc}
  .big{font:700 30px 'Arial Narrow',sans-serif}.timer{font:700 48px monospace}.line{padding:14px;margin:10px 0;border-left:8px solid;font-size:22px;line-height:1.4;background:#101a30}
  .ANCHOR{border-color:#3b82f6}.ANCHOR b{color:#60a5fa}.EXPLAINER{border-color:#f59e0b}.EXPLAINER b{color:#fbbf24}button{font:700 18px sans-serif;padding:10px 18px;margin-right:8px;cursor:pointer}
- button:focus-visible{outline:3px solid #ffd23f}</style></head><body><h1>LUMERA NEWS · PRESENTER</h1>
+ button:focus-visible{outline:3px solid #ffd23f}</style></head><body><h1>${CONFIG.channel} · PRESENTER</h1>
  <div class="grid"><div class="box"><div class="k">NOW</div><div class="big" id="now"></div><div id="bst"></div></div><div class="box"><div class="k">NEXT</div><div class="big" id="nxt"></div></div>
  <div class="box"><div class="k">ELAPSED</div><div class="timer" id="el"></div></div><div class="box"><div class="k">REMAINING</div><div class="timer" id="rm"></div></div></div>
  <div id="script"></div><p><button id="p">◀ Back</button><button id="n">Next ▶</button><button id="a">Auto</button></p>
- <script>const bc=new BroadcastChannel("lumera-bulletin");const f=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+ <script>const bc=new BroadcastChannel("news-bulletin");const f=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
  bc.onmessage=e=>{const m=e.data;if(m.type!=="state")return;document.getElementById("now").textContent=(m.cur+1)+". "+m.titles[m.cur];
  document.getElementById("bst").textContent="Build "+m.step+" / "+m.builds+(m.auto?" · AUTO ON":"");
  document.getElementById("nxt").textContent=m.cur+1<m.N?(m.cur+2)+". "+m.titles[m.cur+1]:"— END —";
