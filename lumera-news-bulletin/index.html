@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LUMERA NEWS — Rate Rise Bulletin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+<script>
+/* ===== CONFIG: all editable content lives here ===== */
+const CONFIG = {
+  channel: "LUMERA NEWS",
+  city: "DUBAI",
+  anchorName: "[ANCHOR NAME]",
+  explainerName: "[EXPLAINER NAME]",
+  centralBank: "[CENTRAL BANK]",
+  oldRate: 4.00, newRate: 4.25,
+  inflation: 3.5, inflationTarget: 2,
+  calc: { loan: 200000, years: 25, oldRate: 4.00, newRate: 4.25, mode: "variable" },
+  ticker: ["{BANK} RAISES POLICY RATE TO 4.25%","VARIABLE MORTGAGES SET TO RISE","SAVINGS RATES TO CREEP UP","INFLATION TARGET: 2%","MORE AFTER THE BREAK"],
+  timings: [12,10,12,12,9,5], // seconds per slide (total 60)
+  straps: {
+    1:{label:"BREAKING", head:"{BANK} RAISES INTEREST RATES", sub:"Policy rate up a quarter point to 4.25%"},
+    2:{label:"REPORT", head:"{EXPLAINER}", sub:"Economics Correspondent"},
+    3:{label:"EXPLAINER", head:"WHY? INFLATION ABOVE TARGET", sub:"Higher rates aim to cool prices"},
+    4:{label:"YOUR MONEY", head:"WHAT IT MEANS FOR MORTGAGES", sub:"Variable rates rise first"},
+    5:{label:"WHAT NEXT", head:"WHAT TO WATCH", sub:"Guidance and inflation data"},
+    6:{label:"LUMERA NEWS", head:"{ANCHOR}", sub:"Lumera News"}
+  },
+  closingStrap: "Rates up a quarter point to 4.25%"
+};
+</script>
+<style>
+:root{--navy:#0a1428;--navy2:#13213f;--char:#1b1f27;--red:#e0182d;--red2:#a60f20;--white:#fff;--up:#22c55e;--down:#ef4444;--muted:#9fb0cc;
+ --head:'Oswald','Barlow Condensed','Arial Narrow',sans-serif;--body:'Inter',system-ui,'Segoe UI',Arial,sans-serif;--t:400ms}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden;font-family:var(--body);color:#fff}
+#viewport{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+#stage{width:1920px;height:1080px;position:relative;overflow:hidden;transform-origin:center;flex:none;
+ background:radial-gradient(1200px 700px at 70% 30%,#1d3566 0%,transparent 60%),linear-gradient(135deg,var(--navy) 0%,var(--char) 100%)}
+#stage::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,rgba(255,255,255,.025) 0 2px,transparent 2px 60px);pointer-events:none}
+.head{font-family:var(--head);text-transform:uppercase;letter-spacing:.01em}
+/* --- persistent chrome --- */
+#bug{position:absolute;top:44px;left:60px;display:flex;align-items:center;gap:16px;z-index:20}
+#bug .word{font-family:var(--head);font-weight:700;font-size:40px;padding:6px 22px;background:linear-gradient(90deg,#fff,#dfe6f3);color:var(--navy);clip-path:polygon(0 0,100% 0,92% 100%,0 100%)}
+#bug .word b{color:var(--red)}
+.live{font-family:var(--head);font-weight:700;font-size:26px;background:var(--red);padding:4px 16px;border-radius:999px;display:flex;align-items:center;gap:10px;animation:pulse 1.6s infinite}
+.live::before{content:"";width:12px;height:12px;border-radius:50%;background:#fff}
+@keyframes pulse{50%{box-shadow:0 0 0 12px rgba(224,24,45,0);opacity:.75}0%{box-shadow:0 0 0 0 rgba(224,24,45,.7)}}
+#clock{position:absolute;top:44px;right:60px;text-align:right;z-index:20;background:rgba(10,20,40,.7);padding:6px 20px;border-left:6px solid var(--red)}
+#clock .t{font-family:var(--head);font-size:44px;font-weight:700;line-height:1}
+#clock .c{font-size:16px;letter-spacing:.3em;color:var(--muted)}
+#tracker{position:absolute;top:120px;right:60px;z-index:20;width:520px}
+#tracker .segs{display:flex;gap:6px;font-family:var(--head);font-size:20px}
+#tracker .segs span{flex:1;text-align:center;padding:4px;background:rgba(255,255,255,.08);color:var(--muted);transition:all var(--t)}
+#tracker .segs span.on{background:var(--red);color:#fff}
+#cd{height:6px;background:rgba(255,255,255,.12);margin-top:6px}
+#cd i{display:block;height:100%;width:100%;background:linear-gradient(90deg,var(--red),#ff6a3d);transform-origin:left;transform:scaleX(1)}
+#cdlabel{font-size:15px;color:var(--muted);text-align:right;margin-top:4px;font-variant-numeric:tabular-nums}
+#strap{position:absolute;left:60px;bottom:96px;z-index:20;display:flex;align-items:stretch;max-width:1500px}
+#strap .lab{font-family:var(--head);font-weight:700;font-size:34px;background:var(--red);padding:0 28px;display:flex;align-items:center;clip-path:polygon(0 0,100% 0,90% 100%,0 100%);padding-right:44px}
+#strap .txt{background:linear-gradient(90deg,#fff,#e8edf6);color:var(--navy);padding:10px 34px 10px 24px;clip-path:polygon(0 0,100% 0,97% 100%,0 100%)}
+#strap .h{font-family:var(--head);font-weight:700;font-size:52px;line-height:1.05;text-transform:uppercase}
+#strap .s{font-size:24px;font-weight:600;color:#334}
+#strap.wipe{animation:wipe 450ms cubic-bezier(.2,.8,.2,1)}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+#ticker{position:absolute;left:0;right:0;bottom:0;height:64px;background:#060c18;border-top:4px solid var(--red);display:flex;z-index:20;overflow:hidden}
+#ticker .tl{font-family:var(--head);font-weight:700;font-size:28px;background:var(--red);padding:0 24px;display:flex;align-items:center;z-index:2}
+#ticker .tw{flex:1;overflow:hidden;position:relative}
+#ticker .tr{position:absolute;white-space:nowrap;top:0;height:100%;display:flex;align-items:center;font-family:var(--head);font-size:30px;will-change:transform}
+#ticker .tr span{padding:0 28px}
+#ticker .tr span.dot{color:var(--red);padding:0}
+/* --- slides --- */
+section[data-slide]{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity var(--t),visibility var(--t)}
+section.active{opacity:1;visibility:visible}
+.panel{position:absolute;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.12);clip-path:polygon(0 0,100% 0,97% 100%,0 100%)}
+.build{opacity:0;transform:translateY(24px);transition:opacity var(--t),transform var(--t)}
+.build.shown{opacity:1;transform:none}
+/* anchor desk */
+.desk .studio{position:absolute;left:0;top:0;width:1000px;height:1080px;background:radial-gradient(500px 500px at 50% 55%,#2b4b8a 0,transparent 70%)}
+.desk .anchorfig{position:absolute;left:330px;top:330px;width:340px;height:520px}
+.desk .anchorfig .hd{width:160px;height:160px;border-radius:50%;background:linear-gradient(#3a5590,#1f3463);margin:0 auto;border:3px solid rgba(255,255,255,.2)}
+.desk .anchorfig .bd{width:340px;height:260px;margin-top:20px;border-radius:170px 170px 0 0;background:linear-gradient(#2a4378,#16264a);border:3px solid rgba(255,255,255,.15)}
+.desk .table{position:absolute;left:120px;top:800px;width:780px;height:120px;background:linear-gradient(#1c2c50,#0b1530);border-top:6px solid var(--red);clip-path:polygon(4% 0,96% 0,100% 100%,0 100%)}
+.desk .ph{position:absolute;left:330px;top:450px;width:340px;text-align:center;font-size:18px;color:var(--muted);letter-spacing:.2em}
+.desk .ots{left:1000px;top:250px;width:840px;height:600px;padding:50px 60px;display:flex;flex-direction:column;justify-content:center;gap:24px;
+ background:linear-gradient(150deg,var(--red) 0,var(--red2) 100%);clip-path:polygon(6% 0,100% 0,100% 100%,0 100%);border:0}
+.desk .ots .k{font-size:30px;font-weight:800;letter-spacing:.2em;opacity:.85}
+.desk .ots .h{font-family:var(--head);font-size:76px;font-weight:700;line-height:1.02;text-transform:uppercase}
+.desk .ots .big{font-family:var(--head);font-size:200px;font-weight:700;line-height:.9}
+/* sting & ident */
+.sting{position:absolute;inset:0;z-index:40;background:var(--navy);display:flex;align-items:center;justify-content:center;pointer-events:none;opacity:0}
+.sting.play{animation:stingOut 2.2s forwards}
+.sting .band{position:absolute;left:0;right:0;top:470px;height:140px;background:var(--red);transform:scaleX(0);transform-origin:left}
+.sting.play .band{animation:band .6s .1s forwards}
+.sting .logo{position:relative;font-family:var(--head);font-weight:700;font-size:150px;letter-spacing:.06em;clip-path:inset(0 100% 0 0)}
+.sting.play .logo{animation:sweep .7s .45s forwards}
+.sting .logo b{color:#fff;-webkit-text-stroke:0}
+@keyframes band{to{transform:scaleX(1)}}
+@keyframes sweep{to{clip-path:inset(0 0 0 0)}}
+@keyframes stingOut{0%,85%{opacity:1}100%{opacity:0}}
+.ident{position:absolute;inset:0;z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:radial-gradient(circle at 50% 50%,#1d3566,var(--navy) 70%);opacity:0;pointer-events:none;transition:opacity 500ms}
+.ident.shown{opacity:1}
+.ident .ring{width:300px;height:300px;border-radius:50%;border:10px solid var(--red);border-top-color:transparent;animation:spin 2s linear infinite;position:absolute}
+.ident .l{font-family:var(--head);font-weight:700;font-size:110px;z-index:1}
+.ident .b{font-family:var(--head);font-size:56px;background:var(--red);padding:6px 40px;z-index:1;letter-spacing:.1em}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* report */
+.report .counter{left:120px;top:230px;width:900px;height:560px;padding:50px;display:flex;flex-direction:column;justify-content:center}
+.report .counter .k{font-size:30px;font-weight:800;letter-spacing:.2em;color:var(--muted)}
+.report .num{font-family:var(--head);font-weight:700;font-size:280px;line-height:1;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;font-family:var(--head);font-weight:700;font-size:64px;background:var(--down);padding:4px 30px;clip-path:polygon(0 0,100% 0,94% 100%,0 100%);width:max-content}
+.tile{width:700px;height:250px;padding:36px 44px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+.tile .k{font-family:var(--head);font-size:64px;font-weight:700;text-transform:uppercase}
+.tile .v{font-size:34px;font-weight:600}
+.tile.red{border-left:14px solid var(--down)} .tile.red .k span{color:var(--down)}
+.tile.green{border-left:14px solid var(--up)} .tile.green .k span{color:var(--up)}
+.caption{position:absolute;left:120px;top:820px;font-size:34px;font-weight:600;color:#dfe6f3}
+.caption b{color:#fff;font-family:var(--head);font-size:42px;text-transform:uppercase;margin-right:8px}
+/* inflation */
+.gauge{left:100px;top:210px;width:780px;height:640px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gauge svg{width:680px;height:400px}
+.gauge .val{font-family:var(--head);font-weight:700;font-size:150px;line-height:1;color:var(--down)}
+.gauge .lab{font-size:30px;font-weight:700;letter-spacing:.15em;color:var(--muted)}
+#needle{transition:transform 1.2s cubic-bezier(.3,1.4,.5,1);transform-origin:340px 360px}
+.chain{position:absolute;left:960px;top:230px;width:880px;display:flex;flex-direction:column;gap:22px}
+.step{display:flex;align-items:center;gap:26px;padding:26px 36px;height:140px}
+.step .n{font-family:var(--head);font-size:80px;font-weight:700;color:var(--red);width:70px}
+.step .k{font-family:var(--head);font-size:68px;font-weight:700;text-transform:uppercase}
+.chain .arrow{font-size:36px;color:var(--red);margin-left:60px;line-height:.4}
+.stamp{position:absolute;left:1260px;top:770px;font-family:var(--head);font-size:52px;font-weight:700;color:#ffd23f;border:6px solid #ffd23f;padding:6px 30px;transform:rotate(-6deg) scale(1.6);opacity:0;transition:all 350ms cubic-bezier(.3,1.6,.5,1)}
+.stamp.shown{opacity:1;transform:rotate(-6deg) scale(1)}
+/* calculator */
+.calc{left:80px;top:200px;width:820px;height:640px;padding:40px 50px;display:flex;flex-direction:column;gap:22px}
+.calc label{display:flex;justify-content:space-between;align-items:center;font-size:30px;font-weight:700;letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.calc input{width:300px;font:700 44px var(--head);background:#0a1428;color:#fff;border:2px solid rgba(255,255,255,.25);padding:6px 16px;text-align:right}
+.calc input:focus-visible,.tog button:focus-visible,button:focus-visible{outline:4px solid #ffd23f;outline-offset:3px}
+.tog{display:flex;gap:0;margin-top:10px}
+.tog button{flex:1;font:700 40px var(--head);text-transform:uppercase;padding:14px;background:rgba(255,255,255,.08);color:var(--muted);border:2px solid rgba(255,255,255,.2);cursor:pointer}
+.tog button[aria-pressed=true]{background:var(--red);color:#fff;border-color:var(--red)}
+.out{left:960px;top:200px;width:900px;height:560px;padding:40px 50px;display:flex;flex-direction:column;justify-content:center;gap:16px}
+.out .row{display:flex;justify-content:space-between;font-size:34px;font-weight:600;color:#dfe6f3}
+.out .row b{font-family:var(--head);font-size:56px}
+.out .extra{display:flex;gap:40px;margin-top:10px}
+.out .extra div{flex:1}
+.out .extra .k{font-size:26px;font-weight:800;letter-spacing:.15em;color:var(--muted)}
+.out .extra .v{font-family:var(--head);font-size:120px;font-weight:700;color:var(--down);line-height:1}
+.out .fixed{font-family:var(--head);font-size:84px;font-weight:700;text-transform:uppercase;line-height:1.05}
+.rule{position:absolute;left:960px;top:780px;width:460px;font-size:28px;font-weight:600;color:#dfe6f3}
+.saver{position:absolute;right:60px;top:200px;transform:translateY(-10px)}
+.saverTile{position:absolute;left:1440px;top:100px;width:420px;padding:12px 20px;font-size:26px;font-weight:700;border-left:10px solid var(--up);background:rgba(34,197,94,.12);display:none}
+/* what next */
+.wn{position:absolute;left:120px;top:240px;width:1680px;display:flex;flex-direction:column;gap:30px}
+.wn .item{display:flex;align-items:center;gap:30px;height:160px;padding:0 50px;position:relative}
+.wn .item .c{width:80px;height:80px;border:5px solid var(--up);border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:60px;color:var(--up)}
+.wn .item .k{font-family:var(--head);font-size:84px;font-weight:700;text-transform:uppercase}
+.wn .q{font-family:var(--head);font-size:92px;font-weight:700;color:#ffd23f;margin-top:20px;text-transform:uppercase}
+/* misc */
+#black{position:fixed;inset:0;background:#000;z-index:100;opacity:0;pointer-events:none;transition:opacity 300ms}
+#black.on{opacity:1;pointer-events:auto}
+#hint{position:fixed;bottom:8px;right:12px;font-size:12px;color:#666;z-index:101}
+#autoflag{position:absolute;top:44px;left:560px;z-index:20;font:700 20px var(--head);background:#ffd23f;color:#000;padding:4px 12px;display:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}}
+</style>
+</head>
+<body>
+<div id="viewport"><div id="stage" aria-live="polite">
+
+<!-- ===== Persistent broadcast chrome ===== -->
+<div id="bug"><div class="word" id="wordmark"></div><div class="live">LIVE</div></div>
+<div id="autoflag">AUTO</div>
+<div id="clock"><div class="t" id="clockT">--:--</div><div class="c" id="clockC"></div></div>
+<div id="tracker"><div class="segs"><span data-seg="HEADLINES">HEADLINES</span><span data-seg="REPORT">REPORT</span><span data-seg="WHAT NEXT">WHAT NEXT</span></div><div id="cd"><i></i></div><div id="cdlabel">60s</div></div>
+
+<!-- ===== Slide 1: Anchor opening ===== -->
+<section data-slide="1" data-segment="HEADLINES" data-builds="1" class="desk">
+  <div class="studio"></div>
+  <div class="anchorfig"><div class="hd"></div><div class="bd"></div></div>
+  <div class="ph">ANCHOR CAM</div>
+  <div class="table"></div>
+  <div class="panel ots"><div class="k">TOP STORY</div><div class="h" data-fill="headline"></div><div class="big">4.25%</div></div>
+  <div class="sting" id="sting"><div class="band"></div><div class="logo" data-fill="channel"></div></div>
+  <template class="notes">ANCHOR: Good evening, and welcome to Lumera News. I'm [ANCHOR NAME]. Our top story tonight: [CENTRAL BANK] has raised interest rates by a quarter of a percentage point, to 4.25%. To explain what that means for you, here's our economics correspondent, [EXPLAINER NAME].</template>
+</section>
+
+<!-- ===== Slide 2: Handover / correspondent report ===== -->
+<section data-slide="2" data-segment="REPORT" data-builds="1" class="report">
+  <div class="panel counter"><div class="k">POLICY RATE</div><div class="num" id="rateNum">4.00%</div><div class="badge">+0.25%</div></div>
+  <div class="panel tile red" style="left:1100px;top:230px"><div class="k">Borrowing <span>▲</span></div><div class="v">more expensive</div></div>
+  <div class="panel tile green" style="left:1100px;top:540px"><div class="k">Saving <span>▲</span></div><div class="v">pays a little more</div></div>
+  <div class="caption"><b>Policy rate</b> = the base for every other interest rate</div>
+  <template class="notes">EXPLAINER: Thanks, [ANCHOR NAME]. The policy rate is the base for every other interest rate in the economy. So from today, borrowing gets more expensive and saving pays a little more.</template>
+</section>
+
+<!-- ===== Slide 3: Why — inflation ===== -->
+<section data-slide="3" data-segment="REPORT" data-builds="4">
+  <div class="panel gauge">
+    <svg viewBox="0 0 680 400" aria-label="Inflation gauge">
+      <path d="M40 360 A300 300 0 0 1 640 360" fill="none" stroke="rgba(255,255,255,.15)" stroke-width="50"/>
+      <path id="arcHot" fill="none" stroke="var(--down)" stroke-width="50" opacity=".7"/>
+      <g id="tgt"></g>
+      <g id="needle"><line x1="340" y1="360" x2="340" y2="100" stroke="#fff" stroke-width="12" stroke-linecap="round"/></g>
+      <circle cx="340" cy="360" r="24" fill="#fff"/>
+    </svg>
+    <div class="val" id="inflVal"></div><div class="lab" id="inflLab"></div>
+  </div>
+  <div class="chain">
+    <div class="panel step build" style="position:relative" data-b="1"><div class="n">1</div><div class="k">Dearer money</div></div>
+    <div class="panel step build" style="position:relative" data-b="2"><div class="n">2</div><div class="k">Less spending</div></div>
+    <div class="panel step build" style="position:relative" data-b="3"><div class="n">3</div><div class="k">Price rises slow</div></div>
+  </div>
+  <div class="stamp build-stamp" data-b="3">Can take 1–2 years</div>
+  <template class="notes">EXPLAINER: The reason is inflation. Prices are rising faster than the bank's 2% target. Dearer money means people and firms spend less, and price rises slow, although that can take a year or two.</template>
+</section>
+
+<!-- ===== Slide 4: Mortgage calculator ===== -->
+<section data-slide="4" data-segment="REPORT" data-builds="1">
+  <form class="panel calc" id="calcForm" onsubmit="return false">
+    <label>Loan amount <input id="cLoan" inputmode="numeric"></label>
+    <label>Term (years) <input id="cYears" type="number" min="1" max="40"></label>
+    <label>Old rate % <input id="cOld" type="number" step="0.05"></label>
+    <label>New rate % <input id="cNew" type="number" step="0.05"></label>
+    <div class="tog" role="group" aria-label="Mortgage type"><button type="button" id="tVar">Variable</button><button type="button" id="tFix">Fixed</button></div>
+  </form>
+  <div class="panel out" id="calcOut"></div>
+  <div class="rule" id="rule"></div>
+  <div class="panel tile green" style="left:1440px;top:820px;width:420px;height:110px;padding:14px 24px"><div class="v" style="font-size:28px">Savers: slightly better rates <span style="color:var(--up)">▲</span></div></div>
+  <template class="notes">EXPLAINER: Variable-rate borrowers feel it first: on a 200,000 mortgage, that's about 500 more a year. Fixed-rate borrowers will feel it when they remortgage, while savers gain slightly.</template>
+</section>
+
+<!-- ===== Slide 5: What next ===== -->
+<section data-slide="5" data-segment="WHAT NEXT" data-builds="3">
+  <div class="wn">
+    <div class="panel item build" data-b="1"><div class="c">✓</div><div class="k">The bank's guidance</div></div>
+    <div class="panel item build" data-b="2"><div class="c">✓</div><div class="k">Next inflation figures</div></div>
+    <div class="q build" data-b="3">Last rise, or the first of several?</div>
+  </div>
+  <template class="notes">EXPLAINER: What to watch now is the bank's guidance and the next inflation figures. They'll tell us whether this is the last rise, or the first of several. [ANCHOR NAME]?</template>
+</section>
+
+<!-- ===== Slide 6: Back to the anchor / close ===== -->
+<section data-slide="6" data-segment="WHAT NEXT" data-builds="2" class="desk">
+  <div class="studio"></div>
+  <div class="anchorfig"><div class="hd"></div><div class="bd"></div></div>
+  <div class="ph">ANCHOR CAM</div>
+  <div class="table"></div>
+  <div class="panel ots"><div class="k">IN SUMMARY</div><div class="h" data-fill="closing"></div><div class="big">4.25%</div></div>
+  <div class="ident" data-b="2"><div class="ring"></div><div class="l" data-fill="channel"></div><div class="b">BACK AFTER THE BREAK</div></div>
+  <template class="notes">ANCHOR: Thank you, [EXPLAINER NAME]. That's a quarter-point rise to 4.25%. We'll be back after the break.</template>
+</section>
+
+<div id="strap"><div class="lab" id="sLab"></div><div class="txt"><div class="h" id="sHead"></div><div class="s" id="sSub"></div></div></div>
+<div id="ticker"><div class="tl">LATEST</div><div class="tw"><div class="tr" id="tickTrack"></div></div></div>
+</div></div>
+<div id="black"></div>
+<div id="hint">→ next · ← back · A auto · S presenter · F full · B black</div>
+
+<script>
+/* ===== Helpers & content fill ===== */
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const sub=t=>t.replaceAll("{BANK}",CONFIG.centralBank).replaceAll("{ANCHOR}",CONFIG.anchorName).replaceAll("{EXPLAINER}",CONFIG.explainerName);
+const fmt=(n,d=0)=>n.toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const fill={channel:CONFIG.channel,headline:sub("{BANK} raises interest rates"),closing:CONFIG.closingStrap};
+$$("[data-fill]").forEach(e=>e.textContent=fill[e.dataset.fill]);
+const [w1,...wr]=CONFIG.channel.split(" ");$("#wordmark").innerHTML=`${w1} <b>${wr.join(" ")}</b>`;
+$("#clockC").textContent=CONFIG.city;
+const slides=$$("section[data-slide]"), N=slides.length;
+const NOTES=slides.map(s=>sub(s.querySelector("template.notes").innerHTML.replaceAll("[ANCHOR NAME]","{ANCHOR}").replaceAll("[EXPLAINER NAME]","{EXPLAINER}").replaceAll("[CENTRAL BANK]","{BANK}")).replaceAll("&amp;","&"));
+
+/* ===== Stage scaling (letterboxed 16:9) ===== */
+function scale(){const s=Math.min(innerWidth/1920,innerHeight/1080);$("#stage").style.transform=`scale(${s})`}
+addEventListener("resize",scale);scale();
+
+/* ===== Clock ===== */
+function tick(){const d=new Date();$("#clockT").textContent=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")}
+tick();setInterval(tick,1000);
+
+/* ===== Ticker (continuous, never resets) ===== */
+(function(){const tr=$("#tickTrack");const html=CONFIG.ticker.map(t=>`<span>${sub(t)}</span><span class="dot">•</span>`).join("");tr.innerHTML=html+html;
+ let x=0,last=performance.now();const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ function f(now){const dt=(now-last)/1000;last=now;const half=tr.scrollWidth/2;x-=(reduce?40:110)*dt;if(-x>=half)x+=half;tr.style.transform=`translateX(${x}px)`;requestAnimationFrame(f)}requestAnimationFrame(f)})();
+
+/* ===== Inflation gauge (0–6% scale) ===== */
+(function(){const max=6,cx=340,cy=360,R=300,ang=v=>Math.PI*(1-v/max);
+ const pt=v=>[cx+R*Math.cos(ang(v)),cy-R*Math.sin(ang(v))];
+ const [ax,ay]=pt(CONFIG.inflationTarget),[bx,by]=pt(Math.min(CONFIG.inflation,max));
+ $("#arcHot").setAttribute("d",`M${ax} ${ay} A${R} ${R} 0 0 1 ${bx} ${by}`);
+ const [t1x,t1y]=[cx+(R-45)*Math.cos(ang(CONFIG.inflationTarget)),cy-(R-45)*Math.sin(ang(CONFIG.inflationTarget))],[t2x,t2y]=[cx+(R+45)*Math.cos(ang(CONFIG.inflationTarget)),cy-(R+45)*Math.sin(ang(CONFIG.inflationTarget))];
+ $("#tgt").innerHTML=`<line x1="${t1x}" y1="${t1y}" x2="${t2x}" y2="${t2y}" stroke="var(--up)" stroke-width="10"/><text x="${t2x+10}" y="${t2y-14}" fill="var(--up)" font-family="Oswald,Arial Narrow,sans-serif" font-size="34" font-weight="700" text-anchor="start">TARGET ${CONFIG.inflationTarget}%</text>`;
+ $("#inflVal").textContent=CONFIG.inflation.toFixed(1)+"%";$("#inflLab").textContent="INFLATION · TARGET "+CONFIG.inflationTarget+"%";})();
+function setNeedle(on){const v=on?Math.min(CONFIG.inflation,6):0;$("#needle").style.transform=`rotate(${(v/6)*180-90}deg)`}
+
+/* ===== Mortgage calculator ===== */
+const C={...CONFIG.calc};
+const pay=(P,rate,yrs)=>{const r=rate/100/12,n=yrs*12;return r===0?P/n:P*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1)};
+function renderCalc(){const o=$("#calcOut");
+ $("#tVar").setAttribute("aria-pressed",C.mode==="variable");$("#tFix").setAttribute("aria-pressed",C.mode==="fixed");
+ if(C.mode==="fixed"){o.innerHTML=`<div class="k" style="font-size:28px;font-weight:800;letter-spacing:.2em;color:var(--muted)">FIXED RATE</div><div class="fixed">No change until you remortgage</div>`}
+ else{const a=pay(C.loan,C.oldRate,C.years),b=pay(C.loan,C.newRate,C.years),d=b-a;
+  o.innerHTML=`<div class="row"><span>Old monthly (${fmt(C.oldRate,2)}%)</span><b>${fmt(a)}</b></div><div class="row"><span>New monthly (${fmt(C.newRate,2)}%)</span><b>${fmt(b)}</b></div>
+  <div class="extra"><div><div class="k">EXTRA / MONTH</div><div class="v">+${fmt(d)}</div></div><div><div class="k">EXTRA / YEAR</div><div class="v">+${fmt(d*12)}</div></div></div>`}
+ const diff=C.newRate-C.oldRate;$("#rule").textContent=`Rule of thumb: ${diff>=0?"+":""}${fmt(diff,2)}% on ${fmt(C.loan)} ≈ ${fmt(Math.round(C.loan*diff/100))} a year in extra interest`;}
+function syncInputs(){$("#cLoan").value=fmt(C.loan);$("#cYears").value=C.years;$("#cOld").value=C.oldRate.toFixed(2);$("#cNew").value=C.newRate.toFixed(2)}
+$("#cLoan").addEventListener("input",e=>{C.loan=+e.target.value.replace(/[^\d.]/g,"")||0;renderCalc()});
+$("#cLoan").addEventListener("blur",e=>e.target.value=fmt(C.loan));
+$("#cYears").addEventListener("input",e=>{C.years=Math.max(1,+e.target.value||1);renderCalc()});
+$("#cOld").addEventListener("input",e=>{C.oldRate=+e.target.value||0;renderCalc()});
+$("#cNew").addEventListener("input",e=>{C.newRate=+e.target.value||0;renderCalc()});
+$("#tVar").onclick=e=>{e.stopPropagation();C.mode="variable";renderCalc()};
+$("#tFix").onclick=e=>{e.stopPropagation();C.mode="fixed";renderCalc()};
+$("#calcForm").addEventListener("click",e=>e.stopPropagation());
+syncInputs();renderCalc();
+
+/* ===== Navigation & builds ===== */
+let cur=0,step=0,auto=false,autoT=null,elapsed=0,lastT=performance.now(),rateAnim=null;
+const builds=i=>+slides[i].dataset.builds;
+const total=CONFIG.timings.reduce((a,b)=>a+b,0);
+const startOf=i=>CONFIG.timings.slice(0,i).reduce((a,b)=>a+b,0);
+function applyBuilds(){const s=slides[cur];
+ s.querySelectorAll("[data-b]").forEach(e=>{const on=+e.dataset.b<=step;e.classList.toggle("shown",on)});
+ s.querySelectorAll(".build-stamp").forEach(e=>e.classList.toggle("stamp",true));
+ const st=s.querySelector(".build-stamp");if(st)st.classList.toggle("shown",step>=+st.dataset.b);
+}
+function animateRate(){cancelAnimationFrame(rateAnim);const el=$("#rateNum"),t0=performance.now(),D=1400,a=CONFIG.oldRate,b=CONFIG.newRate;
+ const reduce=matchMedia("(prefers-reduced-motion: reduce)").matches;
+ (function f(now){const p=reduce?1:Math.min(1,(now-t0-500)/D);const q=p<0?0:1-Math.pow(1-p,3);el.textContent=(a+(b-a)*q).toFixed(2)+"%";if(p<1)rateAnim=requestAnimationFrame(f)})(t0)}
+function setStrap(){const s=CONFIG.straps[cur+1],el=$("#strap");
+ let head=sub(s.head),sb=s.sub,lab=s.label;
+ if(cur===5&&step>=1){head=CONFIG.closingStrap;sb=sub("{ANCHOR} · Lumera News");lab="SUMMARY"}
+ if(cur===0){head=sub("{ANCHOR}");sb="Lumera News";lab="BREAKING"}
+ $("#sLab").textContent=lab;$("#sHead").textContent=head;$("#sSub").textContent=sb;
+ el.classList.remove("wipe");void el.offsetWidth;el.classList.add("wipe");$("#strap").style.visibility=(cur===5&&step>=2)?"hidden":"visible"}
+function render(isNew){
+ slides.forEach((s,i)=>s.classList.toggle("active",i===cur));
+ $$("#tracker span").forEach(e=>e.classList.toggle("on",e.dataset.seg===slides[cur].dataset.segment));
+ applyBuilds();
+ if(isNew){setStrap();
+  if(cur===0){const st=$("#sting");st.classList.remove("play");void st.offsetWidth;st.classList.add("play")}
+  if(cur===1)animateRate();
+  setNeedle(false);if(cur===2)setTimeout(()=>setNeedle(true),120);
+ } else if(cur===5)setStrap();
+ if(!auto)elapsed=startOf(cur);
+ history.replaceState(null,"","#"+(cur+1));broadcast();
+}
+function go(i,s=1){i=Math.max(0,Math.min(N-1,i));const isNew=i!==cur||s===1;cur=i;step=s;render(true)}
+function next(){if(step<builds(cur)){step++;render(false)}else if(cur<N-1)go(cur+1,1)}
+function prev(){if(step>1){step--;render(false)}else if(cur>0)go(cur-1,builds(cur-1))}
+
+/* ===== Auto-run (60s) & countdown ===== */
+function scheduleAuto(){clearTimeout(autoT);if(!auto)return;
+ // time of each build within current slide: evenly spread across slide timing
+ const per=CONFIG.timings[cur]/builds(cur);const due=startOf(cur)+per*step;
+ autoT=setTimeout(()=>{if(cur===N-1&&step>=builds(cur)){toggleAuto(false);return}next();scheduleAuto()},Math.max(0,(due-elapsed)*1000))}
+function toggleAuto(on=!auto){auto=on;$("#autoflag").style.display=auto?"block":"none";if(auto){if(cur===N-1&&step>=builds(cur))go(0,1);elapsed=startOf(cur)+CONFIG.timings[cur]/builds(cur)*(step-1);lastT=performance.now();scheduleAuto()}else clearTimeout(autoT);broadcast()}
+(function loop(now){const dt=(now-lastT)/1000;lastT=now;if(auto)elapsed=Math.min(total,elapsed+dt);
+ const rem=Math.max(0,total-elapsed);$("#cd i").style.transform=`scaleX(${rem/total})`;$("#cdlabel").textContent=(auto?"AUTO · ":"")+Math.ceil(rem)+"s";requestAnimationFrame(loop)})(performance.now());
+
+/* ===== Presenter view (BroadcastChannel) ===== */
+const bc="BroadcastChannel" in window?new BroadcastChannel("lumera-bulletin"):null;
+function broadcast(){bc&&bc.postMessage({type:"state",cur,step,builds:builds(cur),elapsed,total,auto,N,titles:slides.map(s=>CONFIG.straps[s.dataset.slide].label+" — "+sub(CONFIG.straps[s.dataset.slide].head)),notes:NOTES,anchor:CONFIG.anchorName,explainer:CONFIG.explainerName})}
+setInterval(()=>auto&&broadcast(),1000);
+if(bc)bc.onmessage=e=>{const m=e.data;if(m.type==="cmd"){if(m.cmd==="next")next();if(m.cmd==="prev")prev();if(m.cmd==="auto")toggleAuto();if(m.cmd==="hello")broadcast();scheduleAuto()}};
+function presenter(){const w=open("","lumera-presenter","width=1100,height=760");if(!w)return;
+ w.document.open();w.document.write(`<!DOCTYPE html><html><head><title>Presenter — LUMERA NEWS</title><style>
+ body{margin:0;font:18px system-ui,Arial,sans-serif;background:#0b1220;color:#fff;padding:20px}h1{font:700 24px 'Arial Narrow',sans-serif;margin:0 0 10px;color:#e0182d}
+ .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.box{background:#16213a;padding:16px;border-radius:6px}.k{font-size:13px;letter-spacing:.2em;color:#9fb0cc}
+ .big{font:700 30px 'Arial Narrow',sans-serif}.timer{font:700 48px monospace}.line{padding:14px;margin:10px 0;border-left:8px solid;font-size:22px;line-height:1.4;background:#101a30}
+ .ANCHOR{border-color:#3b82f6}.ANCHOR b{color:#60a5fa}.EXPLAINER{border-color:#f59e0b}.EXPLAINER b{color:#fbbf24}button{font:700 18px sans-serif;padding:10px 18px;margin-right:8px;cursor:pointer}
+ button:focus-visible{outline:3px solid #ffd23f}</style></head><body><h1>LUMERA NEWS · PRESENTER</h1>
+ <div class="grid"><div class="box"><div class="k">NOW</div><div class="big" id="now"></div><div id="bst"></div></div><div class="box"><div class="k">NEXT</div><div class="big" id="nxt"></div></div>
+ <div class="box"><div class="k">ELAPSED</div><div class="timer" id="el"></div></div><div class="box"><div class="k">REMAINING</div><div class="timer" id="rm"></div></div></div>
+ <div id="script"></div><p><button id="p">◀ Back</button><button id="n">Next ▶</button><button id="a">Auto</button></p>
+ <script>const bc=new BroadcastChannel("lumera-bulletin");const f=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+ bc.onmessage=e=>{const m=e.data;if(m.type!=="state")return;document.getElementById("now").textContent=(m.cur+1)+". "+m.titles[m.cur];
+ document.getElementById("bst").textContent="Build "+m.step+" / "+m.builds+(m.auto?" · AUTO ON":"");
+ document.getElementById("nxt").textContent=m.cur+1<m.N?(m.cur+2)+". "+m.titles[m.cur+1]:"— END —";
+ document.getElementById("el").textContent=f(m.elapsed);document.getElementById("rm").textContent=f(Math.max(0,m.total-m.elapsed));
+ document.getElementById("script").innerHTML=m.notes[m.cur].split("\\n").filter(Boolean).map(l=>{const sp=l.split(":")[0].trim();return '<div class="line '+sp+'"><b>'+sp+'</b>'+l.slice(sp.length)+'</div>'}).join("")};
+ const c=x=>bc.postMessage({type:"cmd",cmd:x});n.onclick=()=>c("next");p.onclick=()=>c("prev");a.onclick=()=>c("auto");
+ addEventListener("keydown",e=>{if(e.key==="ArrowRight"||e.key===" "){e.preventDefault();c("next")}if(e.key==="ArrowLeft")c("prev")});c("hello");<\/script></body></html>`);w.document.close()}
+
+/* ===== Keyboard & click ===== */
+const typing=e=>e.target.closest&&e.target.closest("input,button,select,textarea,form");
+addEventListener("keydown",e=>{if(typing(e))return;const k=e.key;
+ if(k==="ArrowRight"||k===" "||k==="PageDown"){e.preventDefault();next()}
+ else if(k==="ArrowLeft"||k==="PageUp"){e.preventDefault();prev()}
+ else if(k==="Home")go(0,1);else if(k==="End")go(N-1,1);
+ else if(/^[1-6]$/.test(k))go(+k-1,1);
+ else if(k==="f"||k==="F"){document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}
+ else if(k==="b"||k==="B")$("#black").classList.toggle("on");
+ else if(k==="a"||k==="A")toggleAuto();
+ else if(k==="s"||k==="S")presenter();else return;
+ if(auto)scheduleAuto()});
+$("#stage").addEventListener("click",e=>{if(typing(e))return;next();if(auto)scheduleAuto()});
+$("#black").addEventListener("click",()=>$("#black").classList.remove("on"));
+addEventListener("hashchange",()=>{const n=parseInt(location.hash.slice(1));if(n>=1&&n<=N&&n-1!==cur)go(n-1,1)});
+
+/* ===== Start (from URL hash) ===== */
+{const n=parseInt(location.hash.slice(1));cur=(n>=1&&n<=N)?n-1:0;go(cur,1)}
+</script>
+</body>
+</html>
