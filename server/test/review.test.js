@@ -240,3 +240,27 @@ test('admin route matrix: every admin route refuses anonymous, members and staff
   assert.equal(afterState, before, 'nothing changed on rejection');
   s4.close(); h4.close(); fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('F25: a stale tab or another account cannot overwrite saved figures', async () => {
+  const c = await member('Rev', 'rev@example.com'); const user = { id: c.id };
+  const a = await c('PUT', '/api/me/state', { state: { expenses: { rent: 1 } }, forUser: user.id, baseUpdatedAt: 0 });
+  assert.equal(a.status, 200);
+  const b = await c('PUT', '/api/me/state', { state: { expenses: { rent: 2 } }, forUser: user.id, baseUpdatedAt: a.data.updatedAt });
+  assert.equal(b.status, 200);
+  assert.ok(b.data.updatedAt > a.data.updatedAt, 'revisions strictly increase');
+  // A second tab still holding revision a is refused.
+  const stale = await c('PUT', '/api/me/state', { state: { expenses: { rent: 99 } }, forUser: user.id, baseUpdatedAt: a.data.updatedAt });
+  assert.equal(stale.status, 409);
+  // A tab that was signed in as a different member is refused.
+  const wrong = await c('PUT', '/api/me/state', { state: { expenses: { rent: 77 } }, forUser: user.id + 1000 });
+  assert.equal(wrong.status, 409);
+  const st = await c('GET', '/api/me/state');
+  assert.equal(st.data.state.expenses.rent, 2);
+});
+
+test('F04: net worth is kept with the member state', async () => {
+  const c = await member('Nw', 'nw@example.com');
+  const nw = { a: { cash: 10 }, l: { loans: 50 }, snaps: [{ ym: '2026-12', net: -40 }] };
+  assert.equal((await c('PUT', '/api/me/state', { state: { netWorth: nw } })).status, 200);
+  assert.deepEqual((await c('GET', '/api/me/state')).data.state.netWorth, nw);
+});

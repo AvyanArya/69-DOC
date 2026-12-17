@@ -112,7 +112,7 @@ def build(out_dir):
     doc = re.sub(r"(<meta http-equiv=\"Content-Security-Policy\" content=\")[^\"]*\"",
                  lambda mm: mm.group(1) + ("default-src 'self' blob:; script-src 'self' 'unsafe-inline'; "
                                            "style-src 'self' 'unsafe-inline'; font-src 'self' data:; "
-                                           "connect-src 'self' https://open.er-api.com https://api.mymemory.translated.net https://translate.googleapis.com; "
+                                           "connect-src 'self' https://open.er-api.com; "
                                            "img-src 'self' data: blob: https:;\""), doc, count=1)
     if 'cdn.tailwindcss.com' in doc or 'unsafe-eval' in doc:
         sys.exit('build-app.py: a CDN reference or unsafe-eval survived the build.')

@@ -48,7 +48,7 @@ const CSP = [
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   "media-src 'self' https://d8j0ntlcm91z4.cloudfront.net",
-  "connect-src 'self' https://open.er-api.com https://api.mymemory.translated.net https://translate.googleapis.com",
+  "connect-src 'self' https://open.er-api.com",
   "frame-src 'self'",
   "frame-ancestors 'self'",
   "object-src 'none'",

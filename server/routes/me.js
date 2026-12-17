@@ -9,7 +9,7 @@ const { eraseUser } = require('../db');
 const STATE_LIMIT = 512 * 1024;
 // Only these keys are kept, so the store cannot become a dumping ground.
 const STATE_KEYS = ['profile', 'expenses', 'balances', 'onboarded', 'lastUpdated', 'lastPrompt', 'lang',
-  'subs', 'goals', 'budgetCustom', 'xp', 'badges'];
+  'subs', 'goals', 'budgetCustom', 'xp', 'badges', 'netWorth', 'hiddenMembers'];
 // Paid plans a member can ask to hear about. Admins see the list in the portal.
 const PLANS = ['Pro', 'Premium'];
 
@@ -35,7 +35,17 @@ function register(router, { db, key, limit, requireUser }) {
     if (!incoming) fail(400, 'Missing state.');
     const clean = {};
     for (const k of STATE_KEYS) if (k in incoming) clean[k] = incoming[k];
-    const now = Date.now();
+    // A tab that was signed in as someone else must not write here.
+    if (b.forUser != null && Number(b.forUser) !== ctx.user.id) fail(409, 'This tab belongs to a different account. Reload the page.', 'wrong_account');
+    // Optimistic concurrency: a save built on an older copy is refused, so a
+    // stale tab cannot overwrite newer changes made elsewhere.
+    if (b.baseUpdatedAt != null) {
+      const cur = db.prepare('SELECT updated_at FROM user_state WHERE user_id = ?').get(ctx.user.id);
+      if (cur && cur.updated_at > Number(b.baseUpdatedAt)) fail(409, 'Your figures changed in another tab or device. Reload to see the latest.', 'stale');
+    }
+    let now = Date.now();
+    const prev = db.prepare('SELECT updated_at FROM user_state WHERE user_id = ?').get(ctx.user.id);
+    if (prev && now <= prev.updated_at) now = prev.updated_at + 1;   // strictly increasing revisions
     db.prepare(`INSERT INTO user_state (user_id, payload, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(user_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`)
       .run(ctx.user.id, encrypt(key, clean), now);

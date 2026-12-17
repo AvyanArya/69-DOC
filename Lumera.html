@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
 <meta name="theme-color" content="#0E0D14" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://open.er-api.com https://api.mymemory.translated.net https://translate.googleapis.com; img-src 'self' data: blob: https:;" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://open.er-api.com; img-src 'self' data: blob: https:;" />
 <link rel="icon" type="image/png" href="assets/brand/favicon-64.png"/>
 <link rel="apple-touch-icon" href="assets/brand/apple-touch-icon.png"/>
 <title>Lumera, Your personal financial intelligence system</title>
@@ -1264,7 +1264,7 @@ class ErrorBoundary extends React.Component {
         <div style={{maxWidth:'400px',textAlign:'center'}}>
           <div style={{fontSize:'32px',marginBottom:'12px'}}>⚠️</div>
           <h2 style={{fontFamily:'Instrument Serif,Georgia,serif',fontSize:'22px',marginBottom:'8px'}}>Something went wrong</h2>
-          <p style={{color:'#7C7264',fontSize:'14px',marginBottom:'20px'}}>An unexpected error occurred. Your data is safe in localStorage.</p>
+          <p style={{color:'#7C7264',fontSize:'14px',marginBottom:'20px'}}>Something went wrong on this screen. Reload to try again. If you were part-way through a change, check it saved.</p>
           <button onClick={()=>this.setState({err:null})} style={{background:'#272320',color:'#f7f1e6',border:'none',borderRadius:'999px',padding:'10px 24px',cursor:'pointer',fontWeight:600}}>Try again</button>
         </div>
       </div>
@@ -1373,7 +1373,8 @@ function useCountUp(target, dur=1100, deps=[]){
     // Small adjustments (slider drags) settle fast so numbers don't flicker.
     const delta = Math.abs(to-from), scale = Math.abs(to)||1;
     const d = delta/scale < 0.25 ? 220 : dur;
-    if(delta < 0.5){ setV(to); return; }
+    // Reduced motion: show the final value at once, no count-up.
+    if(delta < 0.5 || reducedMotion()){ setV(to); return; }
     let raf, start;
     const ease = t => 1-Math.pow(1-t,3);
     const step = ts => { if(!start) start=ts; const p=clamp((ts-start)/d,0,1); setV(from+(to-from)*ease(p)); if(p<1) raf=requestAnimationFrame(step); };
@@ -1724,35 +1725,15 @@ const UI_TR={
 };
 // Map each text node we translate to its canonical ENGLISH key (never store a translated string as the
 // "original", that was the bug that left text stuck in Arabic and caused EN↔AR flicker).
-/* ===== Runtime machine-translation (covers everything the dictionary doesn't: AI replies, computed
-   sentences, etc.). Free MyMemory API with a Google fallback; results cached in localStorage so it's
-   instant and works offline after first view. Switch off in Settings to make zero network calls. ===== */
-const MT = {
-  mem:{},
-  load(l){ if(this.mem[l]) return this.mem[l]; try{ this.mem[l]=JSON.parse(localStorage.getItem('lumera_mt_'+l))||{}; }catch(e){ this.mem[l]={}; } return this.mem[l]; },
-  save(l){ try{ localStorage.setItem('lumera_mt_'+l, JSON.stringify(this.mem[l])); }catch(e){} },
-  onProgress:null,
-  fetchOne(text,l){
-    return fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl='+l+'&dt=t&q='+encodeURIComponent(text)).then(r=>r.json()).then(j=> (j&&j[0])? j[0].map(s=>s[0]).join('') : null)
-      .catch(()=> fetch('https://api.mymemory.translated.net/get?q='+encodeURIComponent(text)+'&langpair=en|'+l).then(r=>r.json()).then(j=>{ const tr=j&&j.responseData&&j.responseData.translatedText; return (tr && j.responseStatus===200 && !/MYMEMORY WARNING|QUERY LENGTH|INVALID/i.test(tr))? tr : null; }).catch(()=>null));
-  },
-  fetchBatch(texts,l){ // translate up to ~18 phrases in ONE request (huge speed-up); fall back per-phrase in parallel
-    const q=texts.map(t=>'&q='+encodeURIComponent(t)).join('');
-    return fetch('https://translate.googleapis.com/translate_a/t?client=gtx&sl=en&tl='+l+'&format=text'+q).then(r=>r.json())
-      .then(j=>{ if(!Array.isArray(j) || j.length!==texts.length) throw 0; return j.map(v=> Array.isArray(v)?(v[0]||null):(typeof v==='string'?v:null)); })
-      .catch(()=> Promise.all(texts.map(t=>this.fetchOne(t,l))));
-  },
-  ensure(l, texts){ const c=this.load(l); const todo=[...new Set(texts)].filter(t=>c[t]===undefined);
-    if(!todo.length) return Promise.resolve(false);
-    const chunks=[]; for(let i=0;i<todo.length;i+=18) chunks.push(todo.slice(i,i+18));
-    let ci=0; const pool=Math.min(4, chunks.length);
-    const worker=async()=>{ while(ci<chunks.length){ const ch=chunks[ci++]; const res=await this.fetchBatch(ch,l); ch.forEach((t,i)=>{ c[t]=(res&&res[i])||null; }); this.save(l); if(this.onProgress) this.onProgress(); } };
-    return Promise.all(Array.from({length:pool}, worker)).then(()=>true);
-  },
-};
+/* Online machine translation is switched off for good (review F01): the
+   rendered page can contain things members type, and none of it may leave the
+   browser. Only reviewed interface strings from the built-in dictionary
+   (UI_TR) are translated. Caches written by older versions are deleted. */
+const MT = { mem:{}, load(){ return {}; }, save(){}, ensure(){ return Promise.resolve(false); } };
+try{ Object.keys(localStorage).filter(k=>k.startsWith('lumera_mt_')||k==='lumera_autoMT').forEach(k=>localStorage.removeItem(k)); }catch(e){}
 const _trKey = new WeakMap(); let _trObs=null, _trT=null; let _curLang='en'; let _mtRunning=false;
-let _autoMT=(()=>{ try{ return localStorage.getItem('lumera_autoMT')!=='off'; }catch(e){ return true; } })();
-function setAutoMT(on){ _autoMT=on; try{ localStorage.setItem('lumera_autoMT', on?'on':'off'); }catch(e){} translateDOM(_curLang); }
+const _autoMT=false;
+function setAutoMT(){ translateDOM(_curLang); }
 // Text sent to the translation services is limited to interface copy. Anything
 // with a digit (amounts, figures, dates) or the member's own name or email
 // stays in the browser, as does anything inside translate="no" (members' posts).
@@ -1898,6 +1879,7 @@ const DEFAULT_EXPENSES = {
 };
 const DEFAULT_BALANCES = { emergencyFund:12000, cashSavings:28000, investmentsBal:26000, propertyBal:0, carBal:55000 };
 
+const reducedMotion=()=>{ try{ return window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){ return false; } };
 /* ===== Core analysis engine ===== */
 function benchFor(item, income, region){
   if(item.lo==null) return null;
@@ -1907,17 +1889,21 @@ function benchFor(item, income, region){
   }
   return { lo:income*lo, hi:income*hi };
 }
-function deriveMetrics(profile, exp, balances){
+function deriveMetrics(profile, exp, balances, custom){
   const region = profile.region;
+  // Your own budget categories (added in the monthly review or Budget) count
+  // once, in the bucket you put them in, everywhere a total is shown.
+  const extra = {Needs:0,Wants:0,Savings:0,Debt:0};
+  (Array.isArray(custom)?custom:[]).forEach(c=>{ const v=Math.max(0,Number(c&&c.amount)||0); if(c && extra[c.bucket]!=null) extra[c.bucket]+=v; });
   const income = (exp.incomeNet||0) + (exp.incomeOther||0) + (exp.incomeIrregular||0);
   const inc = Math.max(income, 1);
   const byGroup = id => ITEMS.filter(i=>i.g===id && i.kind!=='income');
   const groupTotal = id => sum(byGroup(id).map(i=>exp[i.id]||0));
-  const essentialsTotal = groupTotal('housing') + groupTotal('essentials');
-  const lifestyleTotal  = groupTotal('lifestyle');
-  const obligationsTotal= groupTotal('obligations');
-  const savingsTotal    = (exp.savings||0)+(exp.investments||0)+(exp.pension||0);
-  const debtTotal       = (exp.creditCards||0)+(exp.loans||0);
+  const essentialsTotal = groupTotal('housing') + groupTotal('essentials') + extra.Needs;
+  const lifestyleTotal  = groupTotal('lifestyle') + extra.Wants;
+  const obligationsTotal= groupTotal('obligations') + extra.Debt;
+  const savingsTotal    = (exp.savings||0)+(exp.investments||0)+(exp.pension||0) + extra.Savings;
+  const debtTotal       = (exp.creditCards||0)+(exp.loans||0) + extra.Debt;
   const consumption     = essentialsTotal + lifestyleTotal + obligationsTotal;
   const leftover        = income - consumption - savingsTotal;
   const savingsRate     = savingsTotal / inc;
@@ -1934,19 +1920,22 @@ function deriveMetrics(profile, exp, balances){
     return { ...i, amount:amt, lo:b.lo, hi:b.hi, status, over, pctOfInc:amt/inc };
   });
 
-  // savings opportunity (discretionary + over essentials)
-  const discRows = rows.filter(r=>r.disc || r.g==='lifestyle' || (r.g==='essentials'&&r.over>0));
-  const realistic = sum(rows.filter(r=>!r.good).map(r=>r.over));
+  // Savings opportunity. Contractual payments (loans, cards, fees, insurance,
+  // family support) are what someone owes, not spare cash, so a benchmark
+  // never counts them as reclaimable. Debt is scored separately below.
+  const trimmable = rows.filter(r=>!r.good && r.g!=='obligations');
+  const realistic = sum(trimmable.map(r=>r.over));
   const conservative = round(realistic*0.5);
-  const aggressive = round(sum(rows.filter(r=>!r.good && (r.disc||r.g==='lifestyle')).map(r=>Math.max(0, r.amount - (r.lo+r.hi)/2))) + realistic*0.3);
-  const topLeaks = rows.filter(r=>!r.good && r.over>0).sort((a,b)=>b.over-a.over).slice(0,5);
+  const aggressive = Math.max(realistic, round(sum(trimmable.filter(r=>r.disc||r.g==='lifestyle').map(r=>Math.max(0, r.amount - (r.lo+r.hi)/2))) + realistic*0.3));
+  const topLeaks = trimmable.filter(r=>r.over>0).sort((a,b)=>b.over-a.over).slice(0,5);
+  const overAll = sum(rows.filter(r=>!r.good).map(r=>r.over));
 
   // scoring 0..100
   const sc = {};
   sc.savingsRate = clamp(Math.round((savingsRate/0.22)*100),0,100);
   sc.emergencyFund = clamp(Math.round((efMonths/6)*100),0,100);
   sc.debtPressure = clamp(Math.round(100 - (debtTotal/inc)/0.18*100),0,100);
-  const overLeak = realistic/inc; sc.spendingEfficiency = clamp(Math.round(100 - overLeak/0.18*100),0,100);
+  const overLeak = overAll/inc; sc.spendingEfficiency = clamp(Math.round(100 - overLeak/0.18*100),0,100);
   sc.investmentReadiness = clamp(Math.round( (efMonths>=3?40:efMonths/3*40) + ((exp.investments||0)>0?25:0) + (savingsRate>=0.1?20:savingsRate/0.1*20) + (debtTotal/inc<0.1?15:5) ),0,100);
   const stabilityMap = { 'Very stable':100,'Stable':82,'Somewhat stable':60,'Unstable':35 };
   sc.incomeStability = stabilityMap[profile.incomeStability] ?? 80;
@@ -1965,7 +1954,10 @@ function deriveMetrics(profile, exp, balances){
 
   // archetype
   const archetype = pickArchetype({savingsRate, lifestyleRatio:lifestyleTotal/inc, debtRatio:debtTotal/inc, efMonths, income, subs:(exp.subscriptions||0)/inc, invest:(exp.investments||0)});
+  // One completeness rule for every screen: no income, no score or ratios.
+  const hasIncome = income>0;
   return {
+    hasIncome, scoreParts:{ base:38, weight:0.62, raw:Math.round(raw*10)/10, stabilityAssumed: stabilityMap[profile.incomeStability]==null },
     region, income, essentialsTotal, lifestyleTotal, obligationsTotal, savingsTotal, debtTotal, consumption, leftover,
     savingsRate, efMonths, rows, realistic, conservative, aggressive, topLeaks, scores:sc, overall, alloc, archetype, balances,
     expenses:exp,
@@ -2136,7 +2128,7 @@ const STOCK_DETAIL = {
   MSFT:{ perf:'Shares are up modestly today, in line with a positive medium-term trend. Momentum is constructive, but single sessions are noise for long-term investors.',
     drivers:['Structural demand for software, cloud and AI','High margins fund continued reinvestment','Global reach and pricing power'],
     risks:['Moves broadly with the wider market','Sector-specific shocks can hit earnings','Some sensitivity to interest rates and the economic cycle'],
-    analyst:'Educational view: an analyst-style Strong Buy with high confidence, diversified revenue lowers single-product risk. Not financial advice.' },
+    analyst:'Educational view: diversified revenue lowers single-product risk. Not financial advice.' },
   NVDA:{ perf:'Shares are volatile, with large swings around AI-demand headlines. Priced for high growth, expect big moves in both directions.',
     drivers:['Dominant position in AI accelerator chips','Explosive data-centre demand','Deep software/CUDA moat'],
     risks:['Valuation priced for perfection','Customer concentration in hyperscalers','Cyclical semiconductor demand'],
@@ -2259,11 +2251,13 @@ const BADGES = [
 
 /* Example data, shown only in the demo account and always labelled as such. */
 const isDemo=(app)=>!!(app && app.user && app.user.demo);
+// Example goal dates move with the calendar so Alex's goals never go stale.
+const _demoAhead=(n)=>{ const d=new Date(); d.setMonth(d.getMonth()+n,1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
 const SEED_GOALS = [
-  {id:'g1', name:'Emergency fund', target:33000, current:12000, deadline:'2026-12', priority:'High', icon:'shield'},
-  {id:'g2', name:'Home deposit', target:150000, current:28000, deadline:'2029-06', priority:'High', icon:'home'},
-  {id:'g3', name:'Japan trip', target:12000, current:4500, deadline:'2027-03', priority:'Medium', icon:'plane'},
-  {id:'g4', name:'Investment starter', target:20000, current:6000, deadline:'2027-09', priority:'Medium', icon:'chart'},
+  {id:'g1', name:'Emergency fund', target:33000, current:12000, deadline:_demoAhead(7), priority:'High', icon:'shield'},
+  {id:'g2', name:'Home deposit', target:150000, current:28000, deadline:_demoAhead(37), priority:'High', icon:'home'},
+  {id:'g3', name:'Japan trip', target:12000, current:4500, deadline:_demoAhead(10), priority:'Medium', icon:'plane'},
+  {id:'g4', name:'Investment starter', target:20000, current:6000, deadline:_demoAhead(16), priority:'Medium', icon:'chart'},
 ];
 const SEED_SUBS = [
   {id:'s1', name:'Netflix Premium', domain:'netflix.com', cost:56, freq:'Weekly', importance:'Medium', verdict:'active', renew:'2026-06-12', alt:{name:'Disney+ or rotate one service/month', cost:30}},
@@ -3087,14 +3081,18 @@ function ThemeToggle(){
 }
 function SyncStatus(){
   const app=useApp(); const st=app.sync||'local';
-  const map={ saved:['','Saved'], saving:['busy','Saving…'], offline:['warn','Offline'],
-    error:['bad','Not saved, retrying'], local:['off','Saved in this browser'] };
+  const map={ saved:['','Saved'], saving:['busy','Saving…'], offline:['warn','Not saved: offline'],
+    error:['bad','Not saved'], conflict:['bad','Not saved: changed elsewhere'], local:['off','Saved in this browser'] };
   const long={ saved:'Saved to your account', saving:'Saving to your account', offline:'You are offline. Changes will save when you reconnect.',
-    error:'Could not save just now. Retrying.', local:'Not signed in to an account: your figures are saved in this browser only' };
+    error:'Could not save just now. Retrying.', conflict:'Your figures changed in another tab or device, so this tab did not overwrite them. Reload to see the latest.', local:'Not signed in to an account: your figures are saved in this browser only' };
   if(st==='local') return null;   // nothing to report without an account
   const [cls,label]=map[st]||map.local;
-  return <span className="hidden md:inline-flex lg-pill" role="status" title={long[st]||label}><span className={cx('lg-orb',cls)} aria-hidden="true"/>
-    <span className="hidden 2xl:inline">{label}</span><span className="2xl:hidden sr-only">{long[st]||label}</span></span>;
+  // Shown at every width. "Saved" only appears after the server has
+  // acknowledged the save; a failure says so and offers a retry.
+  const problem = st==='error'||st==='offline'||st==='conflict';
+  return <span className="inline-flex lg-pill items-center gap-1.5" role="status" aria-live="polite" title={long[st]||label}><span className={cx('lg-orb',cls)} aria-hidden="true"/>
+    <span className={problem?'max-[420px]:sr-only':'hidden 2xl:inline'}>{label}</span><span className={problem?'sr-only':'2xl:hidden sr-only'}>{long[st]||label}</span>
+    {problem && <button onClick={st==='conflict'?()=>location.reload():app.retrySave} className="text-[11px] font-semibold underline underline-offset-2">{st==='conflict'?'Reload':'Retry'}</button>}</span>;
 }
 function TopBar(){
   const app = useApp(); const { t } = app; const m = app.metrics;
@@ -3171,8 +3169,12 @@ function lumeraReport(d, m, fmt){
   const name=(d.account&&d.account.name)||(d.profile&&d.profile.name)||'You';
   const st=d.state||d; const exp=st.expenses||d.expenses||{}; const bal=st.balances||d.balances||{};
   const goals=st.goals||d.goals||[]; const subs=st.subs||d.subs||[];
-  const rows=ITEMS.filter(i=>i.kind!=='income' && Number(exp[i.id])>0).map(i=>[i.label, Number(exp[i.id])]).sort((a,b)=>b[1]-a[1]);
-  const spend=rows.reduce((t,r)=>t+r[1],0), max=Math.max(1,...rows.map(r=>r[1]));
+  // Same ledger as the app: spending and payments here, saving and investing
+  // counted separately, custom categories included once.
+  const custom=Array.isArray(st.budgetCustom||d.budgetCustom)?(st.budgetCustom||d.budgetCustom):[];
+  const rows=[...ITEMS.filter(i=>i.kind!=='income' && i.g!=='savings' && Number(exp[i.id])>0).map(i=>[i.label, Number(exp[i.id])]),
+    ...custom.filter(c=>c && c.bucket!=='Savings' && Number(c.amount)>0).map(c=>[String(c.name||'Custom')+' (yours)', Number(c.amount)])].sort((a,b)=>b[1]-a[1]);
+  const max=Math.max(1,...rows.map(r=>r[1]));
   const tile=(l,v,c)=>`<div class="tile" style="--c:${c}"><div class="l">${e(l)}</div><div class="v">${v}</div></div>`;
   const posts=(d.posts||[]).map(p=>`<li><b>${e(p.tag)}</b> · ${e(new Date(p.created_at).toLocaleDateString())}<br>${e(p.body)}</li>`).join('');
   return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3194,7 +3196,7 @@ details{margin-top:36px;background:#fff;border-radius:16px;padding:14px 18px} pr
 @media print{body{background:#fff}.page{padding:0}details{display:none}header{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style></head><body><div class="page">
 <header><div class="kicker">Lumera · your report</div><h1>${e(name)}</h1><p>Generated ${e(new Date().toLocaleString())}${d.account&&d.account.email?' · '+e(d.account.email):''}</p></header>
-<div class="tiles">${tile('Health score', m && m.income>1 ? e(m.overall)+'/100' : '–', '#8B5CF6')}${tile('Monthly income', money(exp.incomeNet), '#22C55E')}${tile('Monthly spending', money(spend), '#EC4899')}${tile('Savings rate', m ? Math.round(m.savingsRate*100)+'%' : '–', '#F59E0B')}${tile('Safety net', m ? e(m.efMonths.toFixed(1))+' months' : '–', '#3B82F6')}</div>
+<div class="tiles">${tile('Health score', m && m.income>1 ? e(m.overall)+'/100' : '–', '#8B5CF6')}${tile('Monthly income', money(m?m.income:exp.incomeNet), '#22C55E')}${tile('Spending and payments', money(m?m.consumption:0), '#EC4899')}${tile('Saving and investing', money(m?m.savingsTotal:0), '#0EA5E9')}${tile(m&&m.leftover<0?'Short this month':'Left over', money(m?Math.abs(m.leftover):0), m&&m.leftover<0?'#DC2626':'#14B8A6')}${tile('Savings rate', m ? Math.round(m.savingsRate*100)+'%' : '–', '#F59E0B')}${tile('Safety net', m ? e(m.efMonths.toFixed(1))+' months' : '–', '#3B82F6')}</div>
 <h2>Where your money goes</h2>${rows.length?`<table><tr><th>Category</th><th></th><th class="n">Per month</th></tr>${rows.map(([l,v])=>`<tr><td>${e(l)}</td><td style="width:40%"><div class="bar" style="width:${Math.max(4,v/max*100)}%"></div></td><td class="n">${money(v)}</td></tr>`).join('')}</table>`:'<p class="muted">No spending figures saved yet.</p>'}
 <h2>Balances</h2><table><tr><th>Account</th><th class="n">Balance</th></tr>${[['Emergency fund',bal.emergencyFund],['Cash savings',bal.cashSavings],['Investments',bal.investmentsBal]].map(([l,v])=>`<tr><td>${l}</td><td class="n">${money(v)}</td></tr>`).join('')}</table>
 <h2>Goals</h2>${goals.length?`<table><tr><th>Goal</th><th class="n">Saved</th><th class="n">Target</th><th class="n">By</th></tr>${goals.map(g=>`<tr><td>${e(g.name)}</td><td class="n">${money(g.current)}</td><td class="n">${money(g.target)}</td><td class="n">${e(g.deadline||'')}</td></tr>`).join('')}</table>`:'<p class="muted">No goals yet.</p>'}
@@ -3220,7 +3222,8 @@ function AppShell({ children }){
   const { route } = useApp();
   useEffect(()=>{ const el=ref.current; if(!el) return; el.classList.remove('page-in'); void el.offsetWidth; el.classList.add('page-in'); },[route]);
   return <div className="min-h-screen flex">
-    <a href="#main" className="skip-link">Skip to content</a>
+    {/* The router uses the hash, so the link must not change it: focus main directly. */}
+    <a href="#main" className="skip-link" onClick={e=>{ e.preventDefault(); const el=document.getElementById('main'); if(el){ el.focus({preventScroll:true}); el.scrollIntoView({block:'start'}); } }}>Skip to content</a>
     <Atmosphere/>
     <Sidebar/>
     <div className="flex-1 min-w-0 flex flex-col">
@@ -4842,6 +4845,32 @@ function MoneyHome(){
   </section>;
 }
 
+/* How the health score is worked out, in the open. Also states the month's
+   balance, so a shortfall is never hidden behind percentages. */
+function ScoreWorkings({ m, fmt, demo }){
+  const W=[['Savings rate','savingsRate',22],['Emergency fund','emergencyFund',18],['Debt pressure','debtPressure',16],['Spend efficiency','spendingEfficiency',16],['Invest readiness','investmentReadiness',12],['Income stability','incomeStability',8],['Lifestyle control','lifestyleControl',8]];
+  const out=m.consumption+m.savingsTotal;
+  return <details className="mt-4 group rounded-xl2 border border-line bg-cream/50 px-4 py-3">
+    <summary className="cursor-pointer text-sm font-semibold text-charcoal flex items-center gap-2"><Icon name="info" size={15} className="text-goldd"/>How this score is worked out</summary>
+    <div className="mt-3 grid md:grid-cols-2 gap-4 text-sm">
+      <div>
+        <table className="w-full text-[13px]"><tbody>
+          {W.map(([l,k,w])=><tr key={k} className="border-b border-line/60"><td className="py-1 text-charcoal/80">{l}</td><td className="py-1 text-right tnum">{m.scores[k]}</td><td className="py-1 text-right tnum text-faint">× {w}%</td></tr>)}
+          <tr><td className="pt-2 font-semibold">Weighted blend</td><td/><td className="pt-2 text-right tnum font-semibold">{m.scoreParts.raw}</td></tr>
+        </tbody></table>
+        <p className="text-[12px] text-muted mt-2">Score = 38 + 0.62 × weighted blend = <b className="tnum text-charcoal">{m.overall}</b>. The 38-point base keeps early scores from reading as a failure, so treat the number as a guide, not a grade.</p>
+        {m.scoreParts.stabilityAssumed && <p className="text-[12px] text-muted mt-1">Income stability isn’t set, so it counts as 80 for now. Set it in your profile to replace the assumption.</p>}
+      </div>
+      <div>
+        <div className="font-semibold text-charcoal mb-1">This month in one line</div>
+        <p className="text-[13px] text-muted tnum">Income {fmt.money(m.income)} − spending and payments {fmt.money(m.consumption)} − saving and investing {fmt.money(m.savingsTotal)} = <b className={m.leftover<0?'text-clayd':'text-saged'}>{m.leftover<0?'−':''}{fmt.money(Math.abs(m.leftover))}</b></p>
+        {m.leftover<0 && <p className="text-[12px] text-muted mt-1">{demo?`Alex’s example month is ${fmt.money(-m.leftover)} short. In the example, the gap is paid from cash savings, which can’t last. That is the point of the example: a good score can sit on top of a month that doesn’t balance.`:`Your month is ${fmt.money(-m.leftover)} short. Something has to cover the gap, usually savings or credit. Closing it matters more than the score.`}</p>}
+        <p className="text-[12px] text-faint mt-2">Benchmark bands are illustrative ranges scaled to your income and region. They aren’t official figures.</p>
+      </div>
+    </div>
+  </details>;
+}
+
 function Dashboard(){
   const app = useApp(); const fmt = app.fmt; const m = app.metrics; const ref = useReveal();
   const [tab,setTab]=useState('All'); const [showAll,setShowAll]=useState(false); const [after,setAfter]=useState(false);
@@ -4859,8 +4888,11 @@ function Dashboard(){
   const rows = m.rows.filter(r=>!r.good && r.amount>0 && (tab==='All' || r.g===tab.toLowerCase()));
   const shownRows = showAll? rows : rows.slice(0,7);
   const startInvest = (app.balances.investmentsBal||0);
-  const nothing = fvYearly(m.savingsTotal, 10, 0.02, startInvest);
-  const plan = fvYearly(m.savingsTotal + m.realistic, 10, 0.06, startInvest);
+  // Spending comparison: both paths use the same 5% a year, so the gap is
+  // only the effect of saving the extra money, not a change of return.
+  const PROJ_RATE=0.05;
+  const nothing = fvYearly(m.savingsTotal, 10, PROJ_RATE, startInvest);
+  const plan = fvYearly(m.savingsTotal + m.realistic, 10, PROJ_RATE, startInvest);
   const horizons=[{y:1,l:'1 year'},{y:5,l:'5 years'},{y:10,l:'10 years'}];
   const scoreLabel = m.overall>=80?'Excellent':m.overall>=68?'Strong':m.overall>=55?'Solid foundation':'Strong starting point';
   const hh=new Date().getHours(); const greet=hh<12?'Good morning':hh<18?'Good afternoon':'Good evening';
@@ -4927,6 +4959,7 @@ function Dashboard(){
     {/* V24: the house that builds as you use each tool */}
     <MoneyHome/>
 
+    {!hasData ? <NeedsIncome what="your monthly review"/> : <>
     <PageHead plain eyebrow="Your monthly review" title="Financial health, decoded."
       desc="A complete read on where you stand, benchmarked, scored, and turned into a plan you can act on this week."
       action={<Btn variant="ghost" icon="sliders" to="/simulator">Simulate a change</Btn>}/>
@@ -4945,6 +4978,7 @@ function Dashboard(){
         <div className="stat-tile rounded-xl2 lg-inset p-3.5 flex flex-col justify-center">
           <span className="l !mt-0">Monthly income</span><span className="v tnum !text-[1.6rem] mt-1">{fmt.money(m.income)}</span></div>
       </div>
+      <ScoreWorkings m={m} fmt={fmt} demo={isDemo(app)}/>
     </Card>
 
     {/* Allocation + savings opportunity */}
@@ -4962,7 +4996,7 @@ function Dashboard(){
               <span className="tnum text-muted">{round(s.value/tot*100)}%</span></div>)}
           </div>
         </div>; })()}
-        <p className="text-xs text-faint mt-3">{after?'After redirecting your realistic savings opportunity into savings & investing.':'Your current month, exactly as entered.'}</p>
+        <p className="text-xs text-faint mt-3">{after?'After redirecting your realistic savings opportunity into savings & investing.':'Your current month, exactly as entered.'}{m.leftover<0?` This month is ${fmt.money(-m.leftover)} short, which a share-of-income chart can’t show.`:''}</p>
       </Card>
 
       <Card className="reveal lg:col-span-2 relative overflow-hidden">
@@ -4979,7 +5013,7 @@ function Dashboard(){
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
           <span className="text-muted">That’s <b className="text-saged tnum">{fmt.money(m.realistic*12)}</b>/year</span>
-          <span className="text-muted">or <b className="text-saged tnum">{fmt.money(plan[10]-nothing[10])}</b> more in 10 years, invested</span>
+          <span className="text-muted">or <b className="text-saged tnum">{fmt.money(plan[10]-nothing[10])}</b> more in 10 years at an assumed 5% a year</span>
         </div>
       </Card>
     </div>
@@ -5015,7 +5049,7 @@ function Dashboard(){
         </div>
       </Card>
       <Card>
-        <div className="flex items-center justify-between mb-3"><Eyebrow>Future projection</Eyebrow><Hint text="Illustrative only. Assumes ~2% on idle cash vs ~6% balanced returns. Not a guarantee of future performance."><Pill tone="neutral"><Icon name="info" size={12}/> Assumptions</Pill></Hint></div>
+        <div className="flex items-center justify-between mb-3"><Eyebrow>Future projection</Eyebrow><Hint text="Illustrative only. Both lines assume the same 5% a year, so the gap shows the effect of saving more, not of a better return. Not a guarantee of future performance."><Pill tone="neutral"><Icon name="info" size={12}/> Assumptions</Pill></Hint></div>
         <AreaProjection a={nothing} b={plan}/>
         <div className="flex items-center gap-4 text-xs mt-2 mb-3"><span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded bg-gold inline-block"/>If you change nothing</span><span className="flex items-center gap-1.5"><span className="h-2 w-3 rounded bg-saged inline-block"/>If you follow the plan</span></div>
         <div className="grid grid-cols-3 gap-2">
@@ -5024,6 +5058,7 @@ function Dashboard(){
         </div>
       </Card>
     </div>
+    </>}
     <Disclaimer/>
     {/* Secondary: the family, daily quests, habits and headlines */}
     <div className="rule"/>
@@ -5043,6 +5078,13 @@ function Dashboard(){
 /* Evidence-backed findings for the Financial Twin. Each one carries the number
    that proves it, what "good" looks like, why it matters and what to do, so
    the profile argues from the user's own data rather than adjectives. */
+/* A suggested transfer must come out of money that is actually left over.
+   No fixed floor: if the month is short, the first step is closing the gap. */
+function transferLine(m, fmt){
+  if(!(m.leftover>0)) return `Your month is ${fmt.money(Math.abs(m.leftover||0))} short at the moment, so close that gap first. Then automate whatever is left over on payday.`;
+  const amt=Math.round(Math.min(m.leftover, Math.max(m.conservative, m.leftover*0.5)));
+  return `Start with about ${fmt.money(amt)} a month: that fits inside the ${fmt.money(m.leftover)} you have left over.`;
+}
 function twinFindings(m, fmt){
   const inc=Math.max(m.income,1);
   const strengths=[], watch=[];
@@ -5056,7 +5098,7 @@ function twinFindings(m, fmt){
     impact:`At ${pct(sr)}% you are setting aside about ${fmt.money(m.savingsTotal)} a month.` });
   else watch.push({ t:'Your savings rate is below where it needs to be', val:pct(sr)+'%', good:'15%+', sev:sr<0.05?'high':'medium',
     bar:[pct(sr),15,35], why:`At ${pct(sr)}% the gap between what you earn and what you keep is doing most of the damage. Everything else on this page matters less than this number.`,
-    act:`Automate a transfer on payday rather than saving what is left at month end. Start at ${fmt.money(Math.max(m.conservative,200))}.`,
+    act:`Automate a transfer on payday rather than saving what is left at month end. ${transferLine(m,fmt)}`,
     impact:`Reaching 15% would mean about ${fmt.money(inc*0.15 - m.savingsTotal)} more set aside every month.` });
 
   // --- emergency fund ---
@@ -5066,7 +5108,7 @@ function twinFindings(m, fmt){
     impact:`Covers roughly ${m.efMonths.toFixed(1)} months of essentials at ${fmt.money(m.essentialsTotal||0)} a month.` });
   else watch.push({ t:'Your emergency fund is thin', val:m.efMonths.toFixed(1)+' months', good:'3–6 months', sev:m.efMonths<1?'high':'medium',
     bar:[Math.min(100,m.efMonths/6*100),50,100], why:'Without a buffer, an unexpected bill becomes credit-card debt, and that is how most people start going backwards.',
-    act:`Open a separate high-yield account and automate ${fmt.money(Math.max(m.conservative,200))} a month into it. Do not link a card to it.`,
+    act:`Keep it in a separate easy-access savings account with no card linked to it. ${transferLine(m,fmt)}`,
     impact:`You need roughly ${fmt.money(Math.max(0,(m.essentialsTotal||0)*3 - (m.balances&&m.balances.emergencyFund||0)))} more to reach three months.` });
 
   // --- debt pressure ---
@@ -5088,8 +5130,8 @@ function twinFindings(m, fmt){
     impact:`Around ${fmt.money(inv*12)} a year going into long-term growth.` });
   else if(m.efMonths>=3) watch.push({ t:'Your buffer is set but nothing is invested', val:'0/mo', good:'start small', sev:'medium',
     bar:[0,40,100], why:'You have done the hard part. Cash beyond six months of essentials is losing value to inflation every year it sits still.',
-    act:'Start with a small automatic amount into a broad index fund. The habit matters more than the sum.',
-    impact:'Even a modest monthly amount compounds over the decades you have ahead of you.' });
+    act: m.leftover>0 ? 'Learn how long-term investing works before choosing anything (Learn has the basics). Lumera does not recommend products.' : `Your month is ${fmt.money(Math.abs(m.leftover||0))} short, so investing can wait until the month balances.`,
+    impact:'This is general information, not a personal recommendation.' });
 
   // --- lifestyle ratio ---
   const lr=(m.lifestyleTotal||0)/inc;
@@ -5324,7 +5366,7 @@ function TwinFutures({ app, fmt, m }){
   const rate=0.06; const start=app.balances.investmentsBal||0;
   const base=Math.max(0,m.savingsTotal);
   const drift=Math.max(0, base - m.realistic*0.6);
-  const optimise=base + Math.max(m.realistic,300);
+  const optimise=base + Math.max(m.realistic,0);
   const fv=(monthly)=> fvYearly(monthly, yrs, rate, start)[yrs];
   const futures=[
     {key:'Drift', tone:'#C0714F', emoji:'😴', monthly:drift, sub:'If discipline slips and lifestyle creeps up', val:fv(drift)},
@@ -5645,14 +5687,16 @@ function Market(){
   ];
   const allNews = NEWS.map(n=>({...n, cat:CAT[n.tag]||'Economic', impact: n.sentiment==='positive'?'Could support related stocks in the short term.':n.sentiment==='negative'?'May pressure related prices in the short term.':'Limited direct impact, watch the broader trend.'})).concat(COMPANY_NEWS);
   const news = newsCat==='All'? allNews : allNews.filter(n=>n.cat===newsCat);
-  const RATINGS={AMZN:['Buy','High'],GOOGL:['Buy','High'],META:['Hold','Medium'],TSLA:['Hold','Low'],'BRK.B':['Buy','High'],VWRP:['Strong Buy','High'],TSM:['Buy','Medium'],AAPL:['Buy','High'],MSFT:['Strong Buy','High'],NVDA:['Hold','Medium'],JNJ:['Buy','Medium'],JPM:['Buy','Medium'],XOM:['Hold','Low'],VOO:['Strong Buy','High'],EMAAR:['Hold','Low']};
-  const ratingTone=r=> (r==='Strong Buy'||r==='Buy')?'sage': r==='Hold'?'neutral':'clay';
+  // No buy/hold/sell ratings on real companies: this world runs on example
+  // data and Lumera does not give investment recommendations.
+  const RATINGS={};
+  const ratingTone=r=> (r==='Strong Buy'||r==='Buy')?'sage': (r==='Hold'||r==='Not rated'||r==='Track it')?'neutral':'clay';
   const watchChg = sum(watch.map(t=>{const s=STOCKS.find(x=>x.ticker===t); return s?s.chg:0;}))/(watch.length||1);
   const greet=(()=>{const h=new Date().getHours();return h<12?'morning':h<18?'afternoon':'evening';})();
   return <AppShell>
     <PageHead eyebrow="Stock market" title="Markets, decoded for humans."
-      desc="Indices, sectors and individual stocks, each with a plain-English read and an educational analyst-style rating."
-      action={<div className="flex flex-wrap gap-2 justify-end items-center"><span className="text-[11px] text-faint">Updated just now</span><Pill tone="neutral"><Icon name="clock" size={12}/> 15-min delayed</Pill><Pill tone="clay"><Icon name="info" size={12}/> Simulated, API-ready</Pill></div>}/>
+      desc="Indices, sectors and individual stocks, each with a plain-English read. Example data only, with no buy or sell ratings."
+      action={<div className="flex flex-wrap gap-2 justify-end items-center"><Pill tone="clay"><Icon name="info" size={12}/> Example data, not live prices</Pill></div>}/>
 
     <div className="mb-4 rounded-xl2 border border-line bg-cream/60 px-4 py-2.5 text-xs text-muted flex items-start gap-2"><Icon name="info" size={14} className="text-goldd mt-0.5 shrink-0"/>Prices and news here are realistic <b className="text-charcoal/70">simulated</b> data, clearly labelled. The data layer is structured so a live feed (Finnhub, Alpha Vantage, Polygon, Twelve Data) drops in via one module, no fabricated live prices are shown.</div>
 
@@ -5740,7 +5784,7 @@ function Market(){
         rows=[...rows].sort((a,b)=>(watch.includes(b.ticker)?1:0)-(watch.includes(a.ticker)?1:0));
         if(!rows.length) return <div className="p-8"><Empty icon="search" title="No matches"
           desc={stockFilter==='Watchlist'?'Nothing starred yet. Switch to All and star a few.':'Try a different ticker, company or sector.'}/></div>;
-        return rows.map(st=>{ const rt=RATINGS[st.ticker]||['Hold','Medium']; const on=watch.includes(st.ticker);
+        return rows.map(st=>{ const rt=RATINGS[st.ticker]||['Not rated','–']; const on=watch.includes(st.ticker);
           return <button key={st.ticker} onClick={()=>setOpenStock(st.ticker)}
             className="w-full grid grid-cols-[auto_1fr_auto] sm:grid-cols-[auto_1fr_auto_auto_auto_auto] items-center gap-3 px-4 py-3 border-b border-line last:border-0 hover:bg-sand/60 transition text-left group">
             <span onClick={(e)=>{e.stopPropagation();toggle(st.ticker);}}
@@ -5779,7 +5823,7 @@ function Market(){
                     : STOCKS.find(x=>x.ticker===openStock);
       if(!st) return null;
       const d = ix ? (INDEX_DETAIL[ix.ticker]||{}) : (STOCK_DETAIL[st.ticker]||{});
-      const rt = ix ? ['Track it','High'] : (RATINGS[st.ticker]||['Hold','Medium']);
+      const rt = ix ? ['Track it','High'] : (RATINGS[st.ticker]||['Not rated','–']);
       const onW = !ix && watch.includes(st.ticker);
       const cell=(label,val,tone)=><div className="rounded-xl border border-line bg-cream/60 p-3"><div className="text-[10px] uppercase tracking-wider text-faint">{label}</div><div className={cx('text-sm font-semibold mt-0.5',tone||'text-charcoal')}>{val}</div></div>;
       return <div className="fixed inset-0 z-[120]"><div className="absolute inset-0 bg-charcoal/45" onClick={()=>setOpenStock(null)}/>
@@ -5799,14 +5843,14 @@ function Market(){
             <MBlock title="Performance summary"><p className="text-sm text-charcoal/85 leading-relaxed">{d.perf||st.summary}</p></MBlock>
             {d.drivers&&<MBlock title="Growth drivers"><Ticks items={d.drivers} color="#16A34A"/></MBlock>}
             {d.risks&&<MBlock title="Risk factors"><ul className="space-y-1.5">{d.risks.map((r,i)=><li key={i} className="flex items-start gap-2 text-sm text-charcoal/85"><span className="text-clayd mt-0.5 shrink-0">•</span>{r}</li>)}</ul></MBlock>}
-            <MBlock title="Analyst summary"><div className="rounded-xl bg-gold/8 border border-gold/20 p-3 text-sm text-charcoal/85 leading-relaxed">{d.analyst||`Educational analyst-style view · confidence ${rt[1]}.`}</div></MBlock>
+            <MBlock title="Analyst summary"><div className="rounded-xl bg-gold/8 border border-gold/20 p-3 text-sm text-charcoal/85 leading-relaxed">{d.analyst||'Educational note on example data. Not a rating or a recommendation.'}</div></MBlock>
             <div className="rounded-lg bg-sand/70 text-xs text-muted px-3 py-2 flex items-start gap-1.5"><Icon name="bulb" size={13} className="text-goldd mt-0.5"/><span><b className="text-charcoal/80">Why it matters:</b> {st.why}</span></div>
             <div className="flex gap-2">
               {!ix && <button onClick={()=>toggle(st.ticker)} className={cx('btn flex-1 text-sm',onW?'btn-ghost':'btn-primary')}><Icon name="star" size={14}/>{onW?'In watchlist':'Add to watchlist'}</button>}
               {ix && <button onClick={()=>setOpenStock(null)} className="btn btn-primary flex-1 text-sm">Got it</button>}
               <a href={`https://news.google.com/search?q=${encodeURIComponent(st.company+' stock')}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost text-sm px-3"><Icon name="arrowR" size={14} className="-rotate-45"/></a>
             </div>
-            <p className="text-[11px] text-faint">Educational, analyst-style insight on simulated data, not financial advice.</p>
+            <p className="text-[11px] text-faint">Educational notes on example data. Not financial advice.</p>
           </div>
         </div></div>; })()}
 
@@ -5843,10 +5887,17 @@ function Market(){
 function botReply(text, m, fmt, app){
   const q=text.toLowerCase();
   const leak=m.topLeaks[0]; const region=(REGIONS[m.region]||{}).name||'general'; const name=app.profile.name;
-  const ref=`Your figures, income ${fmt.money(m.income)}/mo · savings rate ${round(m.savingsRate*100)}% · emergency fund ${m.efMonths.toFixed(1)} months · debt ${round(m.debtTotal/m.income*100)}% of income · health score ${m.overall}/100.`;
+  // Same completeness rule as the dashboard: without income there is no score
+  // and no ratio, so Lumi says so instead of inventing one.
+  if(!m.hasIncome && !/etf|index fund|what is|what's|whats|explain|mean|define|credit|\btax|market|news|stock|^\s*(thanks|thank you|thx|ty|cheers)\b/.test(q)) return {
+    text:`I don’t have your income yet, ${name||'there'}, so I can’t work out a score, a savings rate or any percentage. Anything I said would be made up.\n\nAdd your income in the monthly review (Update my figures) and ask again. You can still ask me what a term means, like “What is an ETF?”.`,
+    reasoning:`No income entered, so every ratio would divide by zero. Nothing was calculated.`};
+  const debtPct=round(m.debtTotal/Math.max(m.income,1)*100);
+  const short = m.leftover<0 ? `\n\nOne thing first: your month is ${fmt.money(-m.leftover)} short. Income is ${fmt.money(m.income)}; spending, payments and saving add up to ${fmt.money(m.consumption+m.savingsTotal)}.` : '';
+  const ref=`Your figures, income ${fmt.money(m.income)}/mo · savings rate ${round(m.savingsRate*100)}% · emergency fund ${m.efMonths.toFixed(1)} months · debt ${debtPct}% of income · health score ${m.overall}/100.`;
   // Greetings / thanks / bare chit-chat → a warm, useful opener instead of the generic fallback.
   if(/^\s*(hi|hey+|hello|yo|hiya|howdy|sup|good (morning|afternoon|evening)|greetings|hola)\b/.test(q) || /^\s*(hi|hey|hello)\s*$/.test(q)) return {
-    text:`Hey ${name} 👋, good to see you. Here’s your snapshot right now:\n\n• Health score: ${m.overall}/100\n• Saving ${round(m.savingsRate*100)}% of income · emergency fund ${m.efMonths.toFixed(1)} months\n• Biggest opportunity: about ${fmt.money(m.realistic)}/mo you’re over benchmark${leak?`, led by ${leak.label.toLowerCase()}`:''}\n\nWhat would you like to dig into? You can tap a suggestion below, or ask me things like “Where am I overspending?”, “Should I pay debt or invest?”, or “What’s an ETF?”`,
+    text:`Hey ${name} 👋, good to see you. Here’s your snapshot right now:\n\n• Health score: ${m.overall}/100\n• Saving ${round(m.savingsRate*100)}% of income · emergency fund ${m.efMonths.toFixed(1)} months\n• Biggest opportunity: about ${fmt.money(m.realistic)}/mo you’re over benchmark${leak?`, led by ${leak.label.toLowerCase()}`:''}${short}\n\nWhat would you like to dig into? You can tap a suggestion below, or ask me things like “Where am I overspending?”, “Should I pay debt or invest?”, or “What’s an ETF?”`,
     reasoning:`You opened with a greeting, so I led with your live snapshot and offered concrete next questions. ${ref}`};
   if(/^\s*(thanks|thank you|thx|ty|cheers|appreciate|nice|great|awesome|perfect|cool)\b/.test(q)) return {
     text:`Anytime, ${name}. 🙌 Want to keep going? I can turn any of this into a step-by-step plan, or dig into your spending, debt, investing or the markets, just say the word.`,
@@ -5858,16 +5909,16 @@ function botReply(text, m, fmt, app){
     text:`Let’s find where your money is quietly leaking, ${name}.\n\nYour biggest categories above benchmark:\n• ${m.topLeaks.slice(0,3).map(l=>`${l.label}, ${fmt.money(l.over)} over (you: ${fmt.money(l.amount)} vs typical ${fmt.money(l.hi)})`).join('\n• ')}\n\nTogether that’s ~${fmt.money(sum(m.topLeaks.slice(0,3).map(l=>l.over)))}/month (${fmt.money(sum(m.topLeaks.slice(0,3).map(l=>l.over))*12)}/year). The fastest win is ${leak?leak.label.toLowerCase():'your top category'}, set a soft cap instead of cutting it out, so the change actually sticks.\n\nWould you like me to turn this into a 4-week plan?`,
     reasoning:`I compared every category you entered against benchmark bands scaled to your income (${region} benchmarks), ranked by amount over the upper band. ${ref}`};
   if(/save.*\d|how.*save|cut|save more/.test(q)) return {
-    text:`Here’s how you could realistically free up money, ${name}:\n\n1. Trim your top 3 leaks toward benchmark → about ${fmt.money(m.realistic)}/month back, without a joyless budget.\n2. Automate it: move that amount to a separate savings account the day after payday, so it’s saved before it’s spent.\n3. Cancel/▾ any “review” subscriptions before they renew.\n\nThat lifts your savings rate from ${round(m.savingsRate*100)}% toward ${round((m.savingsTotal+m.realistic)/m.income*100)}%. A leaner month could reach ${fmt.money(m.aggressive)}. Want a step-by-step plan?`,
+    text:`Here’s how you could realistically free up money, ${name}:\n\n1. Trim your top 3 leaks toward benchmark → about ${fmt.money(m.realistic)}/month back, without a joyless budget.\n2. Automate it: move that amount to a separate savings account the day after payday, so it’s saved before it’s spent.\n3. Cancel/▾ any “review” subscriptions before they renew.\n\nThat lifts your savings rate from ${round(m.savingsRate*100)}% toward ${round((m.savingsTotal+m.realistic)/Math.max(m.income,1)*100)}%. A leaner month could reach ${fmt.money(m.aggressive)}. Want a step-by-step plan?`,
     reasoning:`Realistic = sum of each category above its benchmark upper band; aggressive trims toward the midpoint. ${ref}`};
   if(/etf|index fund/.test(q)) return {
-    text:`An ETF (exchange-traded fund) is a single fund that holds many investments at once, buy one share and you own a slice of everything inside it.\n\n• Example: an S&P 500 ETF spreads your money across 500 large US companies in one go.\n• Why beginners like it: instant diversification, very low fees, and it trades like a normal stock.\n• Watch-out: niche/“thematic” ETFs concentrate risk, start with a broad-market one.\n\nGiven your ${app.profile.risk.toLowerCase()} risk setting, a low-cost broad index ETF is the textbook starting point. Want me to open the Investing page to see a matched allocation?`,
-    reasoning:`Educational definition, tailored to your stated risk tolerance. Not a recommendation to buy any specific fund.`};
-  if(/ready.*invest|should i invest|can i invest/.test(q)){ const ready=m.efMonths>=3 && m.debtTotal/m.income<0.12; return {
-    text:`${ready?`Good news, ${name}, you look investment-ready. ✅`:`Almost, ${name}, let’s get the foundations solid first.`}\n\nThe three checks educators use:\n• Emergency fund ≥ 3 months: ${m.efMonths>=3?'✅':'⛔'} (yours covers ${m.efMonths.toFixed(1)} months)\n• High-interest debt under control: ${m.debtTotal/m.income<0.12?'✅':'⛔'} (debt is ${round(m.debtTotal/m.income*100)}% of income)\n• Consistent monthly surplus: ${m.savingsRate>=0.1?'✅':'⛔'} (saving ${round(m.savingsRate*100)}%)\n\n${ready?'A sensible next step is dollar-cost averaging a fixed amount into a diversified index fund each month.':'Focus on the ⛔ items first, then start small and steady.'}`,
-    reasoning:`Checked the three standard pre-investing foundations against your inputs. ${ref}`}; }
+    text:`An ETF (exchange-traded fund) is a single fund that holds many investments at once, buy one share and you own a slice of everything inside it.\n\n• Example: an S&P 500 ETF spreads your money across 500 large US companies in one go.\n• Why beginners like it: instant diversification, very low fees, and it trades like a normal stock.\n• Watch-out: niche/“thematic” ETFs concentrate risk, start with a broad-market one.\n\nThe Learn page has a short explainer on how funds and fees work. This is general information, not a recommendation to buy anything.`,
+    reasoning:`Educational definition only. Lumera does not recommend funds or products.`};
+  if(/ready.*invest|should i invest|can i invest/.test(q)){ const surplus=m.leftover>0; return {
+    text:`I can’t tell you whether to invest, ${name}: that would be personal advice. What I can do is show the three foundations money educators usually describe, checked against your figures.\n\n• Emergency fund of 3 months or more: ${m.efMonths>=3?'yes':'not yet'} (yours covers ${m.efMonths.toFixed(1)} months of essentials)\n• Debt payments under about 12% of income: ${debtPct<12?'yes':'not yet'} (yours are ${debtPct}%)\n• Money left over each month: ${surplus?'yes':'no'} (${surplus?`${fmt.money(m.leftover)} left over`:`${fmt.money(Math.abs(m.leftover))} short`})${surplus?'':`\n\nYour month doesn’t balance yet. Income is ${fmt.money(m.income)}; spending, payments and saving come to ${fmt.money(m.consumption+m.savingsTotal)}. Closing that gap comes before any question about investing.`}\n\nAll three are general rules of thumb. The Learn page explains each one.`,
+    reasoning:`Compared your emergency fund, debt payments and monthly balance with three common rules of thumb. No verdict and no product suggestion. ${ref}`}; }
   if(/debt|pay off|first|avalanche|snowball/.test(q)) return {
-    text:`The common “order of operations”, applied to your numbers:\n\n1. Small starter emergency fund (1 month).\n2. Clear high-interest debt, credit cards first (the avalanche method saves the most interest).\n3. Build a fuller 3–6 month emergency fund.\n4. Then invest for the long term.\n\nPaying off a 20%+ card is effectively a guaranteed 20% return, hard to beat. Your debt is currently ${round(m.debtTotal/m.income*100)}% of income. Want me to open the Debt planner to compare avalanche vs snowball?`,
+    text:`The common “order of operations”, applied to your numbers:\n\n1. Small starter emergency fund (1 month).\n2. Clear high-interest debt, credit cards first (the avalanche method saves the most interest).\n3. Build a fuller 3–6 month emergency fund.\n4. Then invest for the long term.\n\nPaying off a 20%+ card is effectively a guaranteed 20% return, hard to beat. Your debt is currently ${debtPct}% of income. Want me to open the Debt planner to compare avalanche vs snowball?`,
     reasoning:`Standard framework applied to your entered balances. Educational only.`};
   if(/credit|score/.test(q)) return {
     text:`To lift your credit score, focus on the two biggest factors first:\n\n1. Credit utilisation, keep balances under 30% of your limits (paying before the statement date helps fast).\n2. Payment history, never miss a payment; automate at least the minimum on every account.\n\nThen: keep old accounts open (length of history helps) and space out new applications (each hard inquiry can shave a few points). The Credit page lets you model your exact numbers.`,
@@ -5876,19 +5927,19 @@ function botReply(text, m, fmt, app){
     text:`Net worth = everything you own (assets) minus everything you owe (liabilities). It’s the single number that ties your whole financial life together.\n\nThe Net Worth tracker asks for cash, savings, investments, property, vehicle and other assets, then your loans, cards and mortgage, you can enter estimates where you’re unsure. Growing the gap month over month is the goal.`,
     reasoning:`Definition plus a pointer to the detailed questionnaire.`};
   if(/market|news|stock/.test(q)) return {
-    text:`Today’s quick read: equities are broadly higher, led by technology on AI-chip demand; energy is softer on rising inventories.\n\nFor a long-term plan, single sessions are noise, consistency beats timing. The Stock Market page gives each name an educational rating (Strong Buy → Sell) with a “why it matters”. Shall I open it?`,
-    reasoning:`Summarised from the clearly-labelled simulated market feed.`};
+    text:`I don’t have live market data, so here is a worked example rather than today’s news: suppose shares in general rise in a week while energy companies fall. For a long-term plan, single weeks like that are noise. Steady habits matter more than timing.\n\nThe Learn page explains how markets, funds and fees work.`,
+    reasoning:`Lumera has no live market feed. This answer is a labelled worked example, not a report of real prices.`};
   if(/plan|action|month|goal/.test(q)) return {
-    text:`Here’s a simple month tailored to you, ${name}:\n\n• Week 1, set soft caps on your top 3 leaks.\n• Week 2, focus on ${leak?leak.label.toLowerCase():'your biggest category'}, your largest single overage.\n• Week 3, automate a ${fmt.money(Math.max(m.conservative,200))} transfer the day after payday.\n• Week 4, re-enter your month and watch your score move up.\n\nReclaiming ${fmt.money(m.realistic)}/mo is very achievable from where you are.`,
+    text:`Here’s a simple month tailored to you, ${name}:\n\n• Week 1, set soft caps on your top 3 leaks.\n• Week 2, focus on ${leak?leak.label.toLowerCase():'your biggest category'}, your largest single overage.\n• Week 3, ${m.leftover>0?`automate a transfer of about ${fmt.money(Math.round(Math.min(m.leftover, Math.max(m.conservative, m.leftover*0.5))))} the day after payday.`:`close the ${fmt.money(Math.abs(m.leftover))} gap between income and spending before setting up any transfer.`}\n• Week 4, re-enter your month and see what changed.\n\nThe ${fmt.money(m.realistic)}/mo above benchmark is spending you choose, so it’s the part you can change.`,
     reasoning:`Built from your benchmark gaps and savings opportunity. ${ref}`};
   { const hit=Object.keys(GLOSSARY).find(k=> q.includes(k.toLowerCase())); if(hit && /what|explain|mean|define|is a|is an|how does/.test(q)) return {
     text:`${hit}, ${GLOSSARY[hit]}\n\nWant an example using your own numbers, or how it applies to your plan?`,
     reasoning:`Pulled the plain-English definition from Lumera’s glossary and offered to personalise it.`}; }
   if(/retire|retirement|pension/.test(q)) return {
-    text:`Retirement comes down to three levers, ${name}: how much you invest each month, for how long, and the return. Starting early matters most, compounding does the heavy lifting. At your ${round(m.savingsRate*100)}% savings rate, automating investments into a low-cost diversified fund is the highest-impact move. Want me to model it in the Wealth Simulator?`,
+    text:`Retirement comes down to three levers, ${name}: how much you invest each month, for how long, and the return. Starting early matters most, compounding does the heavy lifting. You save ${round(m.savingsRate*100)}% of your income now. The Wealth Simulator shows how the monthly amount, the number of years and the return each change the outcome.${short}`,
     reasoning:`Retirement framing applied to your savings rate. Educational only. ${ref}`};
   if(/house|mortgage|home loan|deposit|down ?payment|property/.test(q)) return {
-    text:`For a home deposit, treat it as a medium-term goal: keep it in cash/HYSA (not stocks) if you’ll buy within ~3 years, and automate a monthly transfer. Lenders also weigh your debt-to-income ratio, yours is about ${round(m.debtTotal/m.income*100)}%. Add it as a savings goal and I’ll work out the monthly amount.`,
+    text:`For a home deposit, treat it as a medium-term goal: keep it in cash/HYSA (not stocks) if you’ll buy within ~3 years, and automate a monthly transfer. Lenders also weigh your debt-to-income ratio, yours is about ${debtPct}%. Add it as a savings goal and I’ll work out the monthly amount.`,
     reasoning:`Standard home-saving guidance + your debt ratio. ${ref}`};
   if(/\brich\b|wealth|wealthy|millionaire|financial freedom|independ/.test(q)) return {
     text:`No trick to it, ${name}, wealth is mostly: spend less than you earn, automate the gap into low-cost diversified investments, avoid high-interest debt, and let time compound. Your biggest lever right now is the ${fmt.money(m.realistic)}/mo you’re over benchmark, capture and invest that consistently and it compounds into a serious sum.`,
@@ -5897,11 +5948,11 @@ function botReply(text, m, fmt, app){
     text:`Educational, not tax advice: the basics are, use any tax-advantaged accounts your country offers first, hold investments longer where that lowers capital-gains tax, and keep clean records. Once your investments grow, a qualified tax professional usually pays for themselves.`,
     reasoning:`General and educational, tax rules vary by country.`};
   if(/how am i doing|my (rate|score)|am i ok|financial health/.test(q)) return {
-    text:`Snapshot, ${name}: you’re saving ${round(m.savingsRate*100)}% of income, your emergency fund covers ${m.efMonths.toFixed(1)} months, and your health score is ${m.overall}/100, ${m.overall>=68?'a strong position.':'a solid base with clear room to grow.'} The single fastest win is the ${fmt.money(m.realistic)}/mo you’re above benchmark. Want a plan to capture it?`,
+    text:`Snapshot, ${name}: you’re saving ${round(m.savingsRate*100)}% of income, your emergency fund covers ${m.efMonths.toFixed(1)} months, and your health score is ${m.overall}/100.${short} The single fastest win is the ${fmt.money(m.realistic)}/mo you’re above benchmark. Want a plan to capture it?`,
     reasoning:`Computed from your inputs. ${ref}`};
   // Follow-up: a "yes"/affirmative (or asking for the plan) turns the previous offer into a real 4-week plan.
   if(/^(yes|yep|yeah|yup|sure|ok|okay|please|go ahead|do it|sounds good|yes please|let'?s do it|absolutely)\b/.test(q.trim()) || /\b(4|four)[ -]?week|action plan|step[ -]?by[ -]?step|make .*plan|give me a plan|the plan\b/.test(q)) return {
-    text:`Love it, ${name}, here’s your 4-week action plan:\n\nWeek 1 · See it clearly\n• Pull last month’s statement and confirm your top categories over benchmark${leak?` (start with ${leak.label.toLowerCase()})`:''}.\n• Set a soft cap on each, together aim to free about ${fmt.money(m.realistic)}/mo.\n\nWeek 2 · Automate the win\n• The day after payday, auto-move ${fmt.money(Math.max(50,Math.round(m.realistic)))} into a separate savings account.\n• Cancel or downgrade one subscription you’d forgotten about.\n\nWeek 3 · Build the buffer\n• Top up your emergency fund, you’re at ${m.efMonths.toFixed(1)} months; aim for 3.\n• Carrying high-interest debt? Throw any spare at the smallest balance.\n\nWeek 4 · Grow it\n• With the buffer healthier, start or increase a small automatic investment.\n• Re-check your score, it should be climbing from ${m.overall}.\n\nWant me to go deeper on any single week?`,
+    text:`Love it, ${name}, here’s your 4-week action plan:\n\nWeek 1 · See it clearly\n• Pull last month’s statement and confirm your top categories over benchmark${leak?` (start with ${leak.label.toLowerCase()})`:''}.\n• Set a soft cap on each, together aim to free about ${fmt.money(m.realistic)}/mo.\n\nWeek 2 · Automate the win\n• ${m.leftover>0?`The day after payday, auto-move about ${fmt.money(Math.round(Math.min(m.leftover, Math.max(m.realistic*0.5, m.leftover*0.5))))} into a separate savings account.`:`Your month is ${fmt.money(Math.abs(m.leftover))} short, so use the caps from week 1 to close that gap before moving money anywhere.`}\n• Cancel or downgrade one subscription you’d forgotten about.\n\nWeek 3 · Build the buffer\n• Top up your emergency fund, you’re at ${m.efMonths.toFixed(1)} months; aim for 3.\n• Carrying high-interest debt? Throw any spare at the smallest balance.\n\nWeek 4 · Grow it\n• With the buffer healthier, start or increase a small automatic investment.\n• Re-check your score, it should be climbing from ${m.overall}.\n\nWant me to go deeper on any single week?`,
     reasoning:`You confirmed you wanted the plan, so I sequenced your ${fmt.money(m.realistic)}/mo savings opportunity and your ${m.efMonths.toFixed(1)}-month emergency fund into four weekly steps. ${ref}`};
   return {
     text:`Good question, ${name}, ask me anything in your own words and I’ll use your actual numbers. I can dig into spending, saving, debt, investing, credit, insurance, retirement, net worth or the markets.\n\nFor example: “Why is my score ${m.overall}?”, “Should I pay debt or invest?”, or “How do I save ${fmt.money(500)} a month?”`,
@@ -5945,7 +5996,7 @@ function ChatHistory(){
 const CHAT_SID='c'+Date.now();
 function AIAssistant(){
   const app = useApp(); const fmt = app.fmt; const m = app.metrics;
-  const [msgs,setMsgs]=useState([{role:'bot', text:`Hi ${app.profile.name}. I’ve read your latest month. Ask me anything, where you’re overspending, whether you’re ready to invest, or how an ETF works. I keep it simple and honest.`}]);
+  const [msgs,setMsgs]=useState([{role:'bot', text:`Hi ${app.profile.name}. ${m.hasIncome?'I’ve read your latest month.':'I don’t have your income yet, so I can explain terms but I can’t score anything.'} Ask me anything, where you’re overspending, whether you’re ready to invest, or how an ETF works. I keep it simple and honest.`}]);
   const [typing,setTyping]=useState(false); const [input,setInput]=useState(''); const endRef=useRef(null);
   // Persist the conversation so it can be revisited from Chat history.
   useEffect(()=>{ if(msgs.length<2) return;
@@ -5956,8 +6007,8 @@ function AIAssistant(){
       localStorage.setItem(CHAT_KEY, JSON.stringify(all.slice(0,50)));
     }catch(e){}
   },[msgs]);
-  const prompts=['Where am I overspending?','How can I save AED 500/month?','What is an ETF?','Am I ready to invest?','Should I save, invest, or pay debt first?','Build me a monthly action plan'];
-  useEffect(()=>{ endRef.current && endRef.current.scrollIntoView({behavior:'smooth'}); },[msgs,typing]);
+  const prompts=['Where am I overspending?',`How can I save ${app.fmt.money(500)}/month?`,'What is an ETF?','Am I ready to invest?','Should I save, invest, or pay debt first?','Build me a monthly action plan'];
+  useEffect(()=>{ endRef.current && endRef.current.scrollIntoView({behavior:reducedMotion()?'auto':'smooth', block:'nearest'}); },[msgs,typing]);
   const send=(text)=>{ const t=(text||input).trim(); if(!t) return; setInput(''); setMsgs(x=>[...x,{role:'user',text:t}]); setTyping(true);
     setTimeout(()=>{ const r=botReply(t,m,fmt,app); setTyping(false); setMsgs(x=>[...x,{role:'bot',...r}]); }, 950+Math.random()*500); };
   return <AppShell>
@@ -5985,14 +6036,38 @@ function AIAssistant(){
           {prompts.map(p=><button key={p} onClick={()=>send(p)} className="shrink-0 rounded-full border border-line bg-card px-3 py-1.5 text-xs text-charcoal/80 hover:border-gold hover:text-goldd transition whitespace-nowrap">{p}</button>)}
         </div>
         <div className="flex items-center gap-2 pb-3">
-          <input value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="Ask about your money…"
+          <label htmlFor="lumi-input" className="sr-only">Message Lumi</label>
+          <input id="lumi-input" value={input} onChange={e=>setInput(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="Ask about your money…"
             className="flex-1 rounded-full border border-line bg-card px-4 py-3 text-sm focus:border-gold focus:outline-none focus:ring-4 focus:ring-gold/10"/>
-          <button onClick={()=>send()} className="btn btn-gold h-11 w-11 !p-0 rounded-full"><Icon name="send" size={18}/></button>
+          <button onClick={()=>send()} aria-label="Send message" className="btn btn-gold h-11 w-11 !p-0 rounded-full"><Icon name="send" size={18}/></button>
         </div>
       </div>
     </Card>
     <div className="mt-3"><Disclaimer compact/></div>
   </AppShell>;
+}
+
+/* No income yet: no score, no ratios. One message, used by every screen. */
+function NeedsIncome({what}){
+  const app=useApp();
+  return <Card className="mb-4 text-center !py-8">
+    <span className="mx-auto grid place-items-center h-12 w-12 rounded-2xl bg-gold/15 text-goldd mb-3"><Icon name="wallet" size={22}/></span>
+    <h2 className="font-display text-2xl text-charcoal">Add your income first</h2>
+    <p className="text-sm text-muted mt-1 max-w-md mx-auto">Lumera needs your monthly income before it can show {what||'this'}. Without it, any percentage would be made up.</p>
+    <div className="flex flex-wrap gap-2 justify-center mt-4">
+      <button onClick={()=>app.nav('/review')} className="btn btn-gold px-4 py-2 text-sm">Add your income</button>
+      {!app.user && <button onClick={()=>app.demo()} className="btn btn-ghost px-4 py-2 text-sm">Try Alex’s example</button>}
+    </div>
+  </Card>;
+}
+/* The signed cash balance comes before any bucket is graded. */
+function BudgetBalance({income,planned,balance,fmt}){
+  const short=balance<0;
+  return <div role="status" className={cx('mb-4 rounded-xl2 border px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm', short?'border-clay/40 bg-clay/10':'border-line bg-card')}>
+    <span><span className="text-faint">Income</span> <b className="tnum">{fmt.money(income)}</b></span>
+    <span><span className="text-faint">Spending, payments and saving</span> <b className="tnum">{fmt.money(planned)}</b></span>
+    <span className={short?'text-clayd font-semibold':'text-saged font-semibold'}>{short?`${fmt.money(-balance)} over this month’s income`:`${fmt.money(balance)} left to assign`}</span>
+  </div>;
 }
 
 /* ============================================================
@@ -6001,18 +6076,20 @@ function AIAssistant(){
 function Budget(){
   const app = useApp(); const fmt = app.fmt; const m = app.metrics;
   const [tpl,setTpl]=useState(BUDGET_TEMPLATES[0]);
-  const [custom,setCustom]=useState(()=>{ try{ return JSON.parse(localStorage.getItem('lumera_budget_custom'))||[]; }catch(e){ return []; } });
-  useEffect(()=>{ try{ localStorage.setItem('lumera_budget_custom', JSON.stringify(custom)); }catch(e){} },[custom]);
-  const [showC,setShowC]=useState(false); const [nc,setNc]=useState({name:'',amount:0,bucket:'Wants'});
-  const addCustom=()=>{ if(!nc.name||!Number(nc.amount)) return; setCustom(c=>[...c,{id:'c'+Date.now(),name:nc.name,amount:Number(nc.amount),bucket:nc.bucket}]); setNc({name:'',amount:0,bucket:'Wants'}); setShowC(false); };
-  const customByBucket={Needs:0,Wants:0,Savings:0,Debt:0}; custom.forEach(c=>{ customByBucket[c.bucket]=(customByBucket[c.bucket]||0)+(Number(c.amount)||0); });
-  const actuals = { Needs:m.essentialsTotal+customByBucket.Needs, Wants:m.lifestyleTotal+customByBucket.Wants, Savings:m.savingsTotal+customByBucket.Savings, Debt:m.obligationsTotal+customByBucket.Debt };
+  // Custom categories are already inside app.metrics (counted once there).
+  // Every required payment is counted once: in Debt when the template has a
+  // Debt bucket, otherwise inside Needs, because it still has to be paid.
+  const hasDebtBucket = tpl.split.Debt!=null;
+  const actuals = { Needs:m.essentialsTotal+(hasDebtBucket?0:m.obligationsTotal), Wants:m.lifestyleTotal, Savings:m.savingsTotal, Debt:m.obligationsTotal };
   const buckets = Object.entries(tpl.split).map(([k,pct])=>({ name:k, pct, limit:m.income*pct/100, actual:actuals[k]||0 }));
+  const planned = m.consumption + m.savingsTotal; const balance = m.income - planned;
   const segColors={Needs:COLORS.charcoal,Wants:COLORS.clay,Savings:COLORS.sage,Debt:COLORS.sky};
   return <AppShell>
     <PageHead eyebrow="Budget planner" title="A plan your month can actually keep."
       desc="Pick a framework, see your real spending against it, and adjust. Budgets fail when they’re too strict, these are realistic."
       art={<BudgetJars buckets={buckets} fmt={fmt}/>}/>
+    {!m.hasIncome ? <NeedsIncome what="a budget"/> : <>
+    <BudgetBalance income={m.income} planned={planned} balance={balance} fmt={fmt}/>
     <div className="grid lg:grid-cols-3 gap-4 mb-4">
       <Card className="lg:col-span-2">
         <Eyebrow className="mb-3">Choose a template</Eyebrow>
@@ -6040,22 +6117,35 @@ function Budget(){
             {/* Fixed-height note slot keeps every bucket the same height. */}
             <div className="min-h-[18px] mt-1">
               {bad && <div className="text-[11px] text-clayd">{isSave?`${fmt.money(b.limit-b.actual)} below your savings target`:`${fmt.money(b.actual-b.limit)} over your ${b.name.toLowerCase()} limit`}</div>}
-              {!bad && isSave && <div className="text-[11px] text-saged">Saving at or above target, excellent.</div>}
+              {!bad && isSave && <div className="text-[11px] text-saged">Saving at or above target.</div>}
+              {!bad && b.name==='Needs' && !hasDebtBucket && m.obligationsTotal>0 && <div className="text-[11px] text-faint">Includes {fmt.money(m.obligationsTotal)} of required payments.</div>}
             </div>
           </div>; })}
       </div>
       <div className="mt-5 rounded-xl bg-charcoal text-cream text-sm px-4 py-3 flex items-start gap-2"><Icon name="spark" size={16} className="text-gold mt-0.5"/>
-        {buckets.some(b=> b.name==='Savings'? b.actual<b.limit : b.actual>b.limit)
-          ? `Attention on ${buckets.filter(b=> b.name==='Savings'? b.actual<b.limit : b.actual>b.limit).map(b=>b.name).join(' & ')}. ${buckets.some(b=>b.name==='Savings'&&b.actual<b.limit)?'Your savings are below target, redirect overspending to close the gap.':'Trim the over-budget buckets to grow savings faster.'}`
-          : `Every bucket is on track this month. Consider nudging your savings target up by 2–3%.`}</div>
+        {balance<0
+          ? `Your plan is ${fmt.money(-balance)} over this month’s income, so no bucket can be on track yet. Review what you’ve set aside, starting with ${buckets.filter(b=>b.name!=='Savings' && b.actual>b.limit).map(b=>b.name.toLowerCase()).join(' and ')||'your largest bucket'}.`
+          : buckets.some(b=> b.name==='Savings'? b.actual<b.limit : b.actual>b.limit)
+          ? `Attention on ${buckets.filter(b=> b.name==='Savings'? b.actual<b.limit : b.actual>b.limit).map(b=>b.name).join(' & ')}. ${buckets.some(b=>b.name==='Savings'&&b.actual<b.limit)?'Your savings are below target. Moving overspending across would close the gap.':'Trimming the over-budget buckets frees money for savings.'}`
+          : `Every bucket is on track this month, with ${fmt.money(balance)} not yet assigned.`}</div>
     </Card>
+    </>}
   </AppShell>;
 }
 
 /* ============================================================
    PAGE · SAVINGS GOALS
    ============================================================ */
-function monthsUntil(ym){ const [y,m]=ym.split('-').map(Number); const d=new Date(y,m-1,1); const now=new Date(2026,4,31); return Math.max(1, Math.round((d-now)/(1000*60*60*24*30))); }
+/* Calendar months from this month to the goal's month, using today's date.
+   0 = due this month, negative = overdue, null = no valid date. */
+function monthsUntil(ym){ const mm=/^(\d{4})-(\d{2})$/.exec(String(ym||'')); if(!mm) return null;
+  const now=new Date(); return (Number(mm[1])*12+Number(mm[2])-1) - (now.getFullYear()*12+now.getMonth()); }
+const ymAhead=(n)=>{ const d=new Date(); d.setMonth(d.getMonth()+n, 1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+function goalTiming(g){ const mo=monthsUntil(g.deadline); const left=Math.max(0,(Number(g.target)||0)-(Number(g.current)||0));
+  if(mo==null) return { mo, need:null, label:'No date set' };
+  if(mo<0) return { mo, need:left, overdue:true, label:`Overdue by ${-mo} month${mo===-1?'':'s'}` };
+  if(mo===0) return { mo, need:left, due:true, label:'Due this month' };
+  return { mo, need:left/(mo+1), label:`${mo+1} months including this one` }; }
 /* Goal imagery, picked from what the goal is for. Each type has its own
    illustrated scene (drawn here as SVG, so it ships with the app, always
    loads and never needs an upload). A goal can still carry your own photo. */
@@ -6134,14 +6224,17 @@ function Goals(){
     const saved=lsRead('lumera_goals'); if(Array.isArray(saved) && saved.length) return saved;
     if(isDemo(app)) return SEED_GOALS;
     const ef=Math.max(Math.round(m.essentialsTotal*3),5000);
-    const list=[{id:'gEF', name:'Emergency fund', target:ef, current:app.balances.emergencyFund||0, deadline:'2026-12', priority:'High', icon:'shield'}];
+    const list=[{id:'gEF', name:'Emergency fund', target:ef, current:app.balances.emergencyFund||0, deadline:ymAhead(12), priority:'High', icon:'shield'}];
     const map={ 'Home deposit':{name:'Home deposit', target:150000, icon:'home'}, 'A big purchase':{name:'Big purchase', target:20000, icon:'bag'}, 'Travel':{name:'Travel fund', target:12000, icon:'plane'}, 'Investing':{name:'Investment starter', target:20000, icon:'chart'}, 'Retirement':{name:'Retirement boost', target:50000, icon:'umbrella'} };
-    const g=app.profile.savingsGoal; if(g && g!=='Emergency fund' && map[g]) list.push({id:'gP', ...map[g], current:0, deadline:'2028-06', priority:'Medium'});
+    const g=app.profile.savingsGoal; if(g && g!=='Emergency fund' && map[g]) list.push({id:'gP', ...map[g], current:0, deadline:ymAhead(24), priority:'Medium'});
     return list;
   });
   useEffect(()=>{ saveSynced('lumera_goals', goals); },[goals]);
-  const [show,setShow]=useState(false); const [draft,setDraft]=useState({name:'',target:10000,current:0,deadline:'2027-06',priority:'Medium',icon:'target'});
-  const add=()=>{ if(!draft.name) return; setGoals(g=>[...g,{...draft,id:'g'+Date.now()}]); setShow(false); setDraft({name:'',target:10000,current:0,deadline:'2027-06',priority:'Medium',icon:'target'}); };
+  const blankGoal=()=>({name:'',target:10000,current:0,deadline:ymAhead(6),priority:'Medium',icon:'target'});
+  const [show,setShow]=useState(false); const [draft,setDraft]=useState(blankGoal); const [gErr,setGErr]=useState('');
+  const add=()=>{ if(!draft.name.trim()) return setGErr('Give the goal a name.'); if(!(Number(draft.target)>0)) return setGErr('Enter a target above zero.');
+    if(monthsUntil(draft.deadline)==null) return setGErr('Pick a target month.'); if(monthsUntil(draft.deadline)<0) return setGErr('Pick this month or a later one.');
+    setGErr(''); setGoals(g=>[...g,{...draft,name:draft.name.trim(),id:'g'+Date.now()}]); setShow(false); setDraft(blankGoal()); };
   return <AppShell>
     <PageHead eyebrow="Savings goals" title="Give your money a destination."
       desc="Named goals you can feel progress toward. Lumera works out exactly what to set aside each month."
@@ -6152,9 +6245,9 @@ function Goals(){
       <NumberField id="target" label="Target amount" value={draft.target} onChange={(k,v)=>setDraft(d=>({...d,target:v}))}/>
       <NumberField id="current" label="Already saved" value={draft.current} onChange={(k,v)=>setDraft(d=>({...d,current:v}))}/>
       <label className="block"><span className="text-sm text-charcoal/85 mb-1.5 block">Target date</span><input type="month" value={draft.deadline} onChange={e=>setDraft(d=>({...d,deadline:e.target.value}))} className="w-full rounded-xl border border-line bg-cream px-3 py-2.5 focus:border-gold focus:outline-none"/></label>
-    </div><div className="flex gap-2 mt-4"><Btn variant="gold" onClick={add}>Add goal</Btn><Btn variant="ghost" onClick={()=>setShow(false)}>Cancel</Btn></div></Card>}
+    </div>{gErr && <p role="alert" className="text-sm text-clayd mt-3">{gErr}</p>}<div className="flex gap-2 mt-4"><Btn variant="gold" onClick={add}>Add goal</Btn><Btn variant="ghost" onClick={()=>{ setShow(false); setGErr(''); }}>Cancel</Btn></div></Card>}
     <div className="grid-center gc-sm2 gap-4" style={{'--gc-gap':'1rem'}}>
-      {goals.map(g=>{ const pct=clamp(g.current/g.target*100,0,100); const mo=monthsUntil(g.deadline); const need=Math.max(0,(g.target-g.current)/mo); const done=pct>=100;
+      {goals.map(g=>{ const pct=clamp((Number(g.current)||0)/Math.max(Number(g.target)||0,1)*100,0,100); const tm=goalTiming(g); const need=tm.need; const done=pct>=100;
         return <Card key={g.id} hover className="relative overflow-hidden !p-0">
           <div className="relative h-32 overflow-hidden">
             <GoalArt goal={g}/>
@@ -6171,10 +6264,10 @@ function Goals(){
           </div>
           <div className="p-5 pt-4">
             <div className="text-sm text-muted tnum">{fmt.money(g.current)} <span className="text-faint">of {fmt.money(g.target)}</span></div>
-            <div className="mt-3"><div className="flex justify-between text-xs text-faint mb-1"><span className="tnum">{round(pct)}%</span><span>{mo} months left</span></div><ProgressBar value={pct} tone={done?'sage':'gold'} height={9}/></div>
+            <div className="mt-3"><div className="flex justify-between text-xs text-faint mb-1"><span className="tnum">{round(pct)}%</span><span className={tm.overdue?'text-clayd font-semibold':tm.due?'text-goldd font-semibold':''}>{done?'Reached':tm.label}</span></div><ProgressBar value={pct} tone={done?'sage':'gold'} height={9}/></div>
             <div className="mt-3 rounded-lg bg-sand/60 px-3 py-2 text-sm flex items-center justify-between">
-              <span className="text-muted">Set aside / month</span><span className="font-semibold text-charcoal tnum">{done?'Complete 🎉':fmt.money(need)}</span></div>
-            <div className="mt-2 text-[11px] text-goldd flex items-start gap-1.5"><Icon name="spark" size={12} className="mt-0.5"/>{done?'Goal reached, roll it into investing.':need>app.metrics.realistic?`Tight on timeline, extend the date or redirect part of your ${fmt.money(app.metrics.realistic)} savings opportunity.`:`Achievable within your current savings opportunity.`}</div>
+              <span className="text-muted">{tm.overdue||tm.due?'Still needed':'Set aside / month'}</span><span className="font-semibold text-charcoal tnum">{done?'Complete 🎉':need==null?'Add a date':fmt.money(need)}</span></div>
+            <div className="mt-2 text-[11px] text-goldd flex items-start gap-1.5"><Icon name="spark" size={12} className="mt-0.5"/>{done?'Goal reached.':tm.overdue?'The date has passed. Pick a new month or lower the target.':need==null?'Add a target month to see a monthly amount.':app.metrics.leftover<=0?'Your month is short right now, so this goal depends on closing that gap first.':need>app.metrics.leftover?`Needs more than the ${fmt.money(app.metrics.leftover)} you have left over each month. A later date would make it fit.`:`Fits inside the ${fmt.money(app.metrics.leftover)} you have left over each month.`}</div>
           </div>
         </Card>; })}
     </div>
@@ -6640,12 +6733,29 @@ function Debt(){
 /* ============================================================
    PAGE · NET WORTH TRACKER
    ============================================================ */
+/* Net worth. Alex's example keeps its fixtures; a member starts from their
+   own balances with no debts filled in, edits are saved with the account, and
+   the trend is drawn only from dated monthly snapshots (never invented). */
+const NW_DEMO={ a:{cash:12000, savings:28000, investments:26000, property:0, car:55000, other:5000}, l:{loans:38000, cards:14500, mortgage:0, otherDebt:2200} };
+const ymNow=()=>{ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
+const ymLabel=(ym)=>{ const [y,m]=ym.split('-').map(Number); return new Date(y,m-1,1).toLocaleString('en-GB',{month:'short'}); };
 function NetWorth(){
-  const app = useApp(); const fmt = app.fmt;
-  const [a,setA]=useState({cash:app.balances.emergencyFund, savings:app.balances.cashSavings, investments:app.balances.investmentsBal, property:0, car:app.balances.carBal, other:5000});
-  const [l,setL]=useState({loans:38000, cards:14500, mortgage:0, otherDebt:2200});
-  const assets=sum(Object.values(a)); const liab=sum(Object.values(l)); const net=assets-liab;
-  const history=[net*0.82,net*0.86,net*0.88,net*0.93,net*0.97,net];
+  const app = useApp(); const fmt = app.fmt; const demo=isDemo(app);
+  const saved = demo ? null : lsRead('lumera_networth');
+  const [a,setA]=useState(()=> demo ? {...NW_DEMO.a} : (saved&&saved.a) || {cash:app.balances.emergencyFund||0, savings:app.balances.cashSavings||0, investments:app.balances.investmentsBal||0, property:app.balances.propertyBal||0, car:app.balances.carBal||0, other:0});
+  const [l,setL]=useState(()=> demo ? {...NW_DEMO.l} : (saved&&saved.l) || {loans:0, cards:0, mortgage:0, otherDebt:0});
+  const [snaps,setSnaps]=useState(()=> demo ? [] : (Array.isArray(saved&&saved.snaps)?saved.snaps:[]));
+  const assets=sum(Object.values(a).map(Number).map(v=>v||0)); const liab=sum(Object.values(l).map(Number).map(v=>v||0)); const net=assets-liab;
+  const empty = assets===0 && liab===0;
+  // One snapshot per calendar month, updated as you edit this month.
+  useEffect(()=>{ if(demo) return; const t=setTimeout(()=>{
+    const ym=ymNow(); const next=empty?snaps:[...snaps.filter(x=>x.ym!==ym), {ym, net}].sort((x,y)=>x.ym<y.ym?-1:1).slice(-24);
+    if(JSON.stringify(next)!==JSON.stringify(snaps)) setSnaps(next);
+    saveSynced('lumera_networth', { a, l, snaps:next }); },500); return ()=>clearTimeout(t);
+  // eslint-disable-next-line
+  },[a,l,demo]);
+  const series = demo ? [0.82,0.86,0.88,0.93,0.97,1].map(k=>Math.round(net*k)) : snaps.map(x=>x.net);
+  const labels = demo ? [5,4,3,2,1,0].map(k=>{ const d=new Date(); d.setMonth(d.getMonth()-k,1); return d.toLocaleString('en-GB',{month:'short'}); }) : snaps.map(x=>ymLabel(x.ym));
   const segs=[{label:'Cash',value:a.cash,color:COLORS.gold},{label:'Savings',value:a.savings,color:COLORS.goldd},{label:'Investments',value:a.investments,color:COLORS.sage},{label:'Property',value:a.property,color:COLORS.saged},{label:'Car',value:a.car,color:COLORS.sky},{label:'Other',value:a.other,color:COLORS.taupe}].filter(s=>s.value>0);
   const debtRatio=assets>0?liab/assets:0;
   return <AppShell>
@@ -6653,10 +6763,14 @@ function NetWorth(){
       desc="Assets minus liabilities, tracked over time so you can watch the line bend upward."
       art={<NetWorthScale assets={assets} liab={liab} fmt={fmt}/>}/>
     <div className="grid lg:grid-cols-3 gap-4 mb-4">
-      <Card className="lg:col-span-2"><div className="flex items-center justify-between mb-1"><Eyebrow>Net worth</Eyebrow><Pill tone="sage"><Icon name="arrowUp" size={12}/> +{fmt.compact(net-history[0])} (6 mo)</Pill></div>
+      <Card className="lg:col-span-2"><div className="flex items-center justify-between mb-1"><Eyebrow>Net worth</Eyebrow>
+          {series.length>=2 && <Pill tone={net-series[0]>=0?'sage':'clay'}><Icon name={net-series[0]>=0?'arrowUp':'arrowDn'} size={12}/> {net-series[0]>=0?'+':'−'}{fmt.compact(Math.abs(net-series[0]))} since {labels[0]}</Pill>}</div>
         <div className="font-serif text-4xl text-charcoal tnum mb-2"><AnimatedNumber value={net} money/></div>
-        <LineChart data={history} color={COLORS.sage}/>
-        <div className="flex justify-between text-[11px] text-faint mt-1">{['Dec','Jan','Feb','Mar','Apr','May'].map(mn=><span key={mn}>{mn}</span>)}</div>
+        {series.length>=2 ? <>
+          <LineChart data={series} color={COLORS.sage}/>
+          <div className="flex justify-between text-[11px] text-faint mt-1">{labels.map((mn,i)=><span key={i}>{mn}</span>)}</div>
+          {demo && <p className="text-[11px] text-faint mt-1">Example history for Alex. Your own line is built from one saved point a month.</p>}
+        </> : <div className="rounded-xl2 border border-dashed border-line px-4 py-6 text-sm text-muted text-center">{empty?'Add your first balance below. Your trend starts from the first month you save.':`Your trend starts here. Lumera keeps one point a month, so the line appears from next month.`}</div>}
       </Card>
       <div className="space-y-4">
         <Card hover={false}><div className="flex items-center justify-between"><span className="text-sm text-muted">Total assets</span><span className="font-serif text-xl text-saged tnum">{fmt.money(assets)}</span></div>
@@ -6852,8 +6966,8 @@ function Pricing(){
       .finally(()=>setWaitBusy('')); };
   const tiers=[
     {name:'Free',price:'Free',sub:'Available today',tone:false,cta:'Current plan',feats:['30-day expense review','Financial health score','Budget & savings tools','Emergency fund calculator','Subscription leak detector','Community','Lumi, your money assistant'],note:'Everything you need to start understanding your money.'},
-    {name:'Pro',price:'Coming soon',sub:'For serious optimisers',tone:true,cta:'Notify me',feats:['Everything in Free','Advanced AI financial coach','Unlimited wealth simulations','Full benchmark analytics','Automated monthly reports','Subscription & debt planners','Investment education pathways'],note:'For people ready to optimise every dirham.'},
-    {name:'Premium',price:'Coming soon',sub:'Your wealth, fully managed',tone:false,cta:'Notify me',feats:['Everything in Pro','Portfolio analytics','Family & shared budgeting','Tax optimisation (placeholder)','Advanced market intelligence','Priority AI assistant','Exportable advisor-ready reports'],note:'A complete financial command centre.'},
+    {name:'Pro',price:'Coming soon',sub:'For serious optimisers',tone:true,cta:'Notify me',feats:['Everything in Free','Lumi with more topics and saved plans','Unlimited wealth simulations','Full benchmark analytics','Automated monthly reports','Subscription & debt planners','Investment education pathways'],note:'For people ready to optimise every dirham.'},
+    {name:'Premium',price:'Coming soon',sub:'For households and longer plans',tone:false,cta:'Notify me',feats:['Everything in Pro','Portfolio tracking','Family & shared budgeting','Reports you can share with an adviser'],note:'A complete financial command centre.'},
   ];
   return <AppShell>
     <PageHead eyebrow="Pricing" title="Free today. Built for what’s next."
@@ -6986,7 +7100,6 @@ function Privacy(){
 function Settings(){
   const app = useApp(); const { t } = app;
   const [notif,setNotif]=useState({weekly:true,leaks:true,market:false,goals:true});
-  const [autoMT,setAutoMTState]=useState(_autoMT);
   const Toggle=({on,onClick,label})=> <button role="switch" aria-checked={!!on} aria-label={label} onClick={onClick}
     className="relative h-7 w-12 rounded-full transition-all shrink-0"
     style={{background:on?'linear-gradient(120deg,#22C55E,#10B981)':'rgba(255,255,255,.16)', boxShadow:on?'0 0 0 1px rgba(255,255,255,.2), 0 6px 16px -6px rgba(16,185,129,.8)':'inset 0 0 0 1.5px rgba(255,255,255,.28)'}}>
@@ -7014,12 +7127,7 @@ function Settings(){
               <span><span className="font-medium text-charcoal">{l.native}</span><span className="text-xs text-faint ml-2">{l.label}{l.dir==='rtl'?' · RTL':''}</span></span>
               {app.lang===l.code&&<Icon name="check" size={18} className="text-goldd"/>}</button>)}
           </div>
-          <div className="mt-4 pt-3 border-t border-line flex items-start justify-between gap-3">
-            <div><div className="text-sm font-medium text-charcoal">Auto-translate everything</div>
-              <div className="text-[11px] text-faint leading-relaxed mt-0.5">Also translates dynamic text (AI replies, insights) via an online service (MyMemory / Google), cached locally for offline use. <b>On-screen text, which may include your financial figures, is sent to that service.</b> Turn off for zero external calls.</div></div>
-            <Toggle label="Auto-translate everything" on={autoMT} onClick={()=>{ const v=!autoMT; setAutoMT(v); setAutoMTState(v); }}/>
-          </div>
-          <p className="text-[11px] text-faint mt-2">Static interface uses a built-in dictionary (instant); the rest uses live translation when enabled.</p>
+          <p className="mt-4 pt-3 border-t border-line text-[11px] text-faint leading-relaxed">Menus, buttons and headings use Lumera’s built-in dictionary. Nothing you type, and none of your figures, is sent anywhere to be translated, so some text stays in English.</p>
         </Card>
 
         <Card><Head icon="wallet" color="#F59E0B" title="Region & currency" desc="Benchmarks and every amount you see"/>
@@ -7889,8 +7997,9 @@ function DailyCheckIn(){
     try{ localStorage.setItem('lumera_streak_snooze',today); }catch(e){}
     setTimeout(()=>dismiss(), 2600); };   // celebrate briefly, then get out of the way
 
-  // Sits a clear step below the floating top bar rather than tucked against it.
-  return <div className={cx('fixed z-[125] right-3 sm:right-5 top-[5.5rem] w-[min(92vw,330px)]',
+  // Desktop: a card a clear step below the top bar. Phones: it sits in the
+  // page flow after the dashboard, so it never covers the workspace controls.
+  return <div className={cx('z-[125] sm:fixed sm:right-5 sm:top-[5.5rem] sm:w-[330px] max-sm:relative max-sm:mx-4 max-sm:mb-32 max-sm:-mt-24',
       leaving?'anim-slideOutR':'anim-slideIn')} role="status">
     <div className="lux-card !p-0 overflow-hidden shadow-lift">
       <div className="relative px-4 py-3 flex items-center gap-3 overflow-hidden"
@@ -8889,7 +8998,7 @@ function WorldGlobe({ cities, selected, onSelect, lit, regionOf }){
   const R=150, cx=160, cy=160;
   const [rot,setRot]=useState(70);
   const [tiltDeg,setTiltDeg]=useState(18);          // vertical pan, clamped
-  const drag=useRef(null); const auto=useRef(true); const raf=useRef(0);
+  const drag=useRef(null); const auto=useRef(!reducedMotion()); const raf=useRef(0);
   useEffect(()=>{ const step=()=>{ if(auto.current) setRot(r=>(r+0.18)%360); raf.current=requestAnimationFrame(step); };
     raf.current=requestAnimationFrame(step); return ()=>cancelAnimationFrame(raf.current); },[]);
   const tilt=tiltDeg*Math.PI/180;
@@ -11808,20 +11917,36 @@ function MemberAvatar({ name, size=40 }){
   return <span aria-hidden="true" className="grid place-items-center rounded-full text-white font-semibold shrink-0"
     style={{width:size,height:size,background:`linear-gradient(135deg,${h},${h}AA)`,fontSize:size*0.36}}>{initialsOf(name||'?')}</span>;
 }
+/* Members you've chosen to hide. Saved with your account; only you are affected. */
+function useHiddenMembers(){
+  const [list,setList]=useState(()=>{ const v=lsRead('lumera_hidden_members'); return Array.isArray(v)?v:[]; });
+  useEffect(()=>{ const f=(e)=>{ if(!e || e.key==null || e.key==='lumera_hidden_members'){ const v=lsRead('lumera_hidden_members'); setList(Array.isArray(v)?v:[]); } };
+    window.addEventListener('lumera:hidden',f); window.addEventListener('storage',f); return ()=>{ window.removeEventListener('lumera:hidden',f); window.removeEventListener('storage',f); }; },[]);
+  const toggle=(id)=>{ const cur=lsRead('lumera_hidden_members'); const arr=Array.isArray(cur)?cur:[]; const next=arr.includes(id)?arr.filter(x=>x!==id):[...arr,id];
+    saveSynced('lumera_hidden_members', next); try{ window.dispatchEvent(new Event('lumera:hidden')); }catch(e){} };
+  return [list,toggle];
+}
 function CommunityProfileForm({ initial, onSaved, compact }){
   const app=useApp();
-  const [f,setF]=useState({ displayName:(initial&&initial.displayName)||app.profile.name||(app.user&&app.user.name)||'', headline:(initial&&initial.headline)||'', linkedin:(initial&&initial.linkedin)||'', listed:initial?initial.listed:true });
+  // Private by default: no real name filled in, and not listed in the directory.
+  const [f,setF]=useState({ displayName:(initial&&initial.displayName)||'', headline:(initial&&initial.headline)||'', linkedin:(initial&&initial.linkedin)||'', listed:initial?!!initial.listed:false });
   const [busy,setBusy]=useState(false); const [err,setErr]=useState('');
   const save=async(e)=>{ e.preventDefault(); setBusy(true); setErr('');
     try{ const r=await API.put('/api/community/profile', f); onSaved(r.profile); } catch(x){ setErr(x.message); } finally{ setBusy(false); } };
   const inp='w-full rounded-xl border border-line bg-cream px-3 py-2.5 text-sm focus:border-gold focus:outline-none';
   return <form onSubmit={save} className="space-y-3">
     <div className="grid sm:grid-cols-2 gap-3">
-      <label className="block"><span className="text-xs text-charcoal/85 mb-1 block">Display name</span><input {...NO_AUTOFILL} name="lm-display" value={f.displayName} onChange={e=>setF({...f,displayName:e.target.value})} maxLength={60} className={inp}/></label>
+      <label className="block"><span className="text-xs text-charcoal/85 mb-1 block">Display name</span><input {...NO_AUTOFILL} name="lm-display" value={f.displayName} onChange={e=>setF({...f,displayName:e.target.value})} maxLength={60} required placeholder="A nickname, e.g. SavingSam" aria-describedby="cp-name-hint" className={inp}/>
+        <span id="cp-name-hint" className="text-[11px] text-faint mt-1 block">A nickname is fine. You don’t need to use your real name.</span></label>
       <label className="block"><span className="text-xs text-charcoal/85 mb-1 block">Headline <span className="text-faint">(optional)</span></span><input {...NO_AUTOFILL} name="lm-headline" value={f.headline} onChange={e=>setF({...f,headline:e.target.value})} maxLength={120} placeholder="e.g. Economics student, saving for a flat" className={inp}/></label>
     </div>
     <label className="block"><span className="text-xs text-charcoal/85 mb-1 block">LinkedIn profile <span className="text-faint">(optional)</span></span><input {...NO_AUTOFILL} name="lm-linkedin" value={f.linkedin} onChange={e=>setF({...f,linkedin:e.target.value})} placeholder="https://www.linkedin.com/in/…" className={inp}/></label>
     <label className="flex items-center gap-2.5 text-sm text-charcoal/85 cursor-pointer"><input type="checkbox" checked={f.listed} onChange={e=>setF({...f,listed:e.target.checked})} className="h-4 w-4"/>Show me in the member directory</label>
+    <div className="rounded-xl2 border border-line bg-cream/60 px-3.5 py-3 text-[12.5px] text-muted" aria-live="polite">
+      <div className="font-semibold text-charcoal text-xs mb-1">Who will see this</div>
+      Signed-in Lumera members see <b className="text-charcoal">{f.displayName.trim()||'your nickname'}</b>{f.headline.trim()?<> and your headline</>:null}{f.linkedin.trim()?<> and your LinkedIn link</>:null} next to anything you post.
+      {f.listed?' You will also appear in the member directory, where others can ask to connect.':' You won’t appear in the member directory.'} Your figures, email and score are never shown.
+    </div>
     <FormError msg={err}/>
     <button type="submit" disabled={busy} className="btn btn-gold px-5 py-2.5 text-sm">{busy?'Saving…':(compact?'Save profile':'Join the community')}</button>
   </form>;
@@ -11840,7 +11965,13 @@ function PostCard({ post, onChange, onRemove }){
     try{ await API.post('/api/community/report',{ kind:'post', id:post.id, reason:'Reported by a member' }); setReported(true); } catch(x){ alert(x.message); } };
   const remove=async()=>{ if(!window.confirm('Delete this post?')) return; try{ await API.del(`/api/community/posts/${post.id}`); onRemove(post.id); } catch(x){ alert(x.message); } };
   const removeReply=async(id)=>{ try{ await API.del(`/api/community/replies/${id}`); setReplies(x=>x.filter(r=>r.id!==id)); onChange({...post, replies:Math.max(0,post.replies-1)}); } catch(x){ setRErr(x.message); } };
+  const [repReplies,setRepReplies]=useState({});
+  const reportReply=async(id)=>{ if(!window.confirm('Report this reply to the moderators?')) return;
+    try{ await API.post('/api/community/report',{ kind:'reply', id, reason:'Reported by a member' }); setRepReplies(x=>({...x,[id]:true})); } catch(x){ setRErr(x.message); } };
+  const [hidden,toggleHidden]=useHiddenMembers();
   const hue=avatarHue(post.author.name);
+  if(!post.mine && hidden.includes(post.author.id)) return <div className="rounded-xl2 border border-dashed border-line px-4 py-3 text-xs text-muted flex items-center gap-2">
+    A post from a member you’ve hidden.<button onClick={()=>toggleHidden(post.author.id)} className="underline ml-auto">Show this member again</button></div>;
   return <article className="lux-card !p-5" aria-labelledby={'p'+post.id}>
     <div className="flex gap-3"><MemberAvatar name={post.author.name}/>
       <div className="flex-1 min-w-0">
@@ -11860,15 +11991,18 @@ function PostCard({ post, onChange, onRemove }){
             <Icon name="chat" size={14}/>{post.replies} {post.replies===1?'reply':'replies'}</button>
           <span className="flex-1"/>
           {post.mine ? <button onClick={remove} className="rounded-full px-2.5 py-1.5 text-xs text-muted hover:text-berry hover:bg-white/5">Delete</button>
-            : <button onClick={report} disabled={reported} className="rounded-full px-2.5 py-1.5 text-xs text-muted hover:text-charcoal hover:bg-white/5">{reported?'Reported':'Report'}</button>}
+            : <><button onClick={report} disabled={reported} className="rounded-full px-2.5 py-1.5 text-xs text-muted hover:text-charcoal hover:bg-white/5">{reported?'Reported':'Report'}</button>
+              <button onClick={()=>toggleHidden(post.author.id)} className="rounded-full px-2.5 py-1.5 text-xs text-muted hover:text-charcoal hover:bg-white/5" title="Hide this member’s posts and replies from you">Hide member</button></>}
         </div>
         {open && <div className="mt-3 space-y-3 anim-fadeUp">
           {replies==null && !rErr && <div className="space-y-2" aria-label="Loading replies"><div className="skeleton h-10"/><div className="skeleton h-10 w-2/3"/></div>}
           {replies && replies.length===0 && <div className="text-xs text-muted">No replies yet.</div>}
-          {replies && replies.map(r=><div key={r.id} className="flex gap-2.5"><MemberAvatar name={r.author.name} size={28}/>
+          {replies && replies.filter(r=>r.mine || !hidden.includes(r.author.id)).map(r=><div key={r.id} className="flex gap-2.5"><MemberAvatar name={r.author.name} size={28}/>
             <div className="flex-1 min-w-0 rounded-2xl px-3 py-2" style={{background:'rgba(255,255,255,.05)'}}>
               <div className="flex items-center gap-2"><span className="text-xs font-semibold text-charcoal">{r.author.name}</span><span className="text-[11px] text-faint">{timeAgo(r.createdAt)}</span>
-                {r.mine && <button onClick={()=>removeReply(r.id)} className="ml-auto text-[11px] text-muted hover:text-berry">Delete</button>}</div>
+                {r.mine ? <button onClick={()=>removeReply(r.id)} className="ml-auto text-[11px] text-muted hover:text-berry">Delete</button>
+                  : <span className="ml-auto flex gap-2"><button onClick={()=>reportReply(r.id)} disabled={!!repReplies[r.id]} className="text-[11px] text-muted hover:text-charcoal">{repReplies[r.id]?'Reported':'Report'}</button>
+                    <button onClick={()=>toggleHidden(r.author.id)} className="text-[11px] text-muted hover:text-charcoal">Hide member</button></span>}</div>
               <p translate="no" className="text-[13px] text-charcoal/90 leading-relaxed whitespace-pre-wrap break-words">{r.body}</p></div></div>)}
           {rErr && <div role="alert" className="text-xs text-berry flex items-center gap-2">{rErr} <button onClick={loadReplies} className="underline">Try again</button></div>}
           <form onSubmit={reply} className="flex gap-2">
@@ -12255,11 +12389,11 @@ const API = {
 };
 // Per-member data that tools keep in their own storage keys. In server mode
 // these travel with the account; on a shared device they are cleared at logout.
-const SYNCED = { subs:'lumera_subs', goals:'lumera_goals', budgetCustom:'lumera_budget_custom', xp:'lumera_spark_xp' };
+const SYNCED = { subs:'lumera_subs', goals:'lumera_goals', budgetCustom:'lumera_budget_custom', xp:'lumera_spark_xp', netWorth:'lumera_networth', hiddenMembers:'lumera_hidden_members' };
 const lsRead=(k)=>{ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } };
 function saveSynced(key, value){
   try{ localStorage.setItem(key, JSON.stringify(value)); }catch(e){}
-  try{ window.dispatchEvent(new Event('lumera:dirty')); }catch(e){}
+  try{ window.dispatchEvent(new Event('lumera:dirty')); if(key==='lumera_budget_custom') window.dispatchEvent(new Event('lumera:custom')); }catch(e){}
 }
 // Inputs that must never be filled from the browser's saved addresses or
 // contacts. Without this, a field labelled e.g. "Home insurance" invited the
@@ -12271,6 +12405,23 @@ const MIN_AGE = 16;   // set to match the age of digital consent where you opera
 const STORE='lumera_v2';
 const BLANK_EXP = Object.fromEntries(ITEMS.map(i=>[i.id,0]));
 const BLANK_BAL = { emergencyFund:0, cashSavings:0, investmentsBal:0, propertyBal:0, carBal:0 };
+const SIGNOUT_KEY='lumera_signout_pending';
+let _soCh=null; const signoutChannel=()=>{ try{ return _soCh || (_soCh = ('BroadcastChannel' in window) ? new BroadcastChannel('lumera-signout') : null); }catch(e){ return null; } };
+/* Covers everything while a sign-out is unconfirmed. No private figures show. */
+function SignoutLock({ state, onRetry, onDone }){
+  const [busy,setBusy]=useState(false);
+  const retry=async()=>{ setBusy(true); const ok=await onRetry(); setBusy(false); if(ok) onDone(); };
+  return <div className="fixed inset-0 z-[400] grid place-items-center p-4 bg-[#0e0d14]" role="alertdialog" aria-modal="true" aria-labelledby="so-title" aria-describedby="so-desc">
+    <div className="w-full max-w-sm lux-card !p-6 text-center">
+      <span className="mx-auto grid place-items-center h-12 w-12 rounded-2xl bg-clay/12 text-clayd mb-3"><Icon name="lock" size={22}/></span>
+      <h2 id="so-title" className="font-serif text-xl text-charcoal">{state==='failed'?'We couldn’t confirm you’re signed out':'Signing you out…'}</h2>
+      <p id="so-desc" className="text-sm text-muted mt-1" aria-live="polite">{state==='failed'
+        ?'The connection dropped, so the account may still be open on the server. This screen stays locked until sign-out is confirmed. We’ll try again when you’re back online.'
+        :'Waiting for the server to close your session.'}</p>
+      {state==='failed' && <button onClick={retry} disabled={busy} className="btn btn-gold w-full mt-5 py-2.5 text-sm">{busy?'Trying…':'Try again'}</button>}
+    </div>
+  </div>;
+}
 // Team preview: a "Feedback" tab on the right edge opens a short form that
 // goes to the admin portal (Feedback). Shown only when the server has it on.
 function FeedbackButton(){
@@ -12364,6 +12515,8 @@ function App(){
   const [apiMode,setApiMode] = useState('local');
   const [booting,setBooting] = useState(true);
   const [sync,setSync] = useState('local');
+  const revRef = useRef(0);                 // server revision this tab last saw
+  const saveChain = useRef(Promise.resolve());   // one save at a time
   const [dirtyTick,setDirtyTick] = useState(0);
   const [lang,setLang] = useState(persisted.lang||'en');
   const [theme,setThemeState] = useState(()=>{ try{ return localStorage.getItem('lumera_theme')||'dark'; }catch(e){ return 'dark'; } });
@@ -12386,7 +12539,11 @@ function App(){
   const [fxTick,setFxTick] = useState(0);
   useEffect(()=>{ RATES.onLoad=()=>setFxTick(t=>t+1); RATES.refresh(); },[]);
   const fmt = useFmt(profile.currency, profile.baseCurrency||profile.currency);
-  const metrics = useMemo(()=>deriveMetrics(profile,expenses,balances),[profile,expenses,balances]);
+  // Custom budget categories live in their own synced key; re-read them when
+  // they change so every total includes them exactly once.
+  const [customTick,setCustomTick] = useState(0);
+  useEffect(()=>{ const f=()=>setCustomTick(t=>t+1); window.addEventListener('lumera:custom',f); return ()=>window.removeEventListener('lumera:custom',f); },[]);
+  const metrics = useMemo(()=>deriveMetrics(profile,expenses,balances,lsRead('lumera_budget_custom')||[]),[profile,expenses,balances,customTick]);
 
   const updateProfile = (patch)=> setProfile(p=>({...p,...patch}));
   const setRegion = (k)=> setProfile(p=>({...p, region:k, currency:REGIONS[k].currency}));
@@ -12410,7 +12567,7 @@ function App(){
     setOnboarded(!!st.onboarded); setLastUpdated(st.lastUpdated||0); setLastPrompt(st.lastPrompt||0);
     if(st.lang) setLang(st.lang);
     Object.entries(SYNCED).forEach(([k,key])=>{ try{ if(st[k]!=null) localStorage.setItem(key, JSON.stringify(st[k])); else localStorage.removeItem(key); }catch(e){} });
-    setXp(Number(st.xp)||0);
+    setXp(Number(st.xp)||0); setCustomTick(t=>t+1);
   };
   const welcomeBack=(st)=>{ const DAY=864e5; if(st && st.onboarded && Date.now()-Math.max(st.lastPrompt||0, st.lastUpdated||0) > 30*DAY) setShowWelcome(true); };
   const loadInto=(acc)=>{ setProfile({...BLANK_PROFILE, ...(acc.profile||{})}); setExpenses(acc.expenses||{...BLANK_EXP}); setBalances(acc.balances||{...BLANK_BAL}); setOnboarded(!!acc.onboarded); setLastUpdated(acc.lastUpdated||0); setLastPrompt(acc.lastPrompt||0); };
@@ -12433,7 +12590,7 @@ function App(){
   const login=async(email,password,code)=>{
     if(apiMode==='server'){
       const r=await API.post('/api/auth/login',{ email, password, code });
-      const st=(await API.get('/api/me/state')).state;
+      const got=await API.get('/api/me/state'); revRef.current=got.updatedAt||0; const st=got.state;
       clearSyncedLocal(); applyState(st || { profile:freshProfile(r.user.name) }); setUser(r.user); setSync('saved');
       welcomeBack(st); nav(st && st.onboarded ? '/dashboard' : '/onboarding',{replace:true}); return;
     }
@@ -12466,10 +12623,34 @@ function App(){
     clearSyncedLocal(); setUser(null); setOnboarded(false); setProfile({...BLANK_PROFILE}); setExpenses({...BLANK_EXP}); setBalances({...BLANK_BAL}); setSync('local'); goSiteHome();
   };
   const askLogout=()=> setShowLogout(true);
-  const doLogout=()=>{ setShowLogout(false);
-    if(apiMode==='server' && user && !user.demo){ API.post('/api/auth/logout').catch(()=>{}); clearSyncedLocal(); }
-    setUser(null); setOnboarded(false); setProfile({...BLANK_PROFILE}); setExpenses({...BLANK_EXP}); setBalances({...BLANK_BAL});
-    setSync('local'); goSiteHome(); };
+  // Signing out of a server account. The screen locks at once and stays
+  // locked (also after a reload, and in other tabs) until the server confirms
+  // the session is gone. A lost connection never leaves the account open.
+  const [signout,setSignout] = useState(()=>{ try{ return localStorage.getItem(SIGNOUT_KEY)?'pending':null; }catch(e){ return null; } });
+  const wipeView=()=>{ clearSyncedLocal(); setUser(null); setOnboarded(false); setProfile({...BLANK_PROFILE}); setExpenses({...BLANK_EXP}); setBalances({...BLANK_BAL}); setSync('local'); };
+  const confirmSignout=async()=>{ setSignout('pending');
+    for(let i=0;i<3;i++){
+      try{ await API.post('/api/auth/logout'); try{ localStorage.removeItem(SIGNOUT_KEY); }catch(e){} setSignout(null); return true; }
+      catch(e){ if(e && (e.status===401 || e.status===403)){ try{ localStorage.removeItem(SIGNOUT_KEY); }catch(_){} setSignout(null); return true; }
+        await new Promise(r=>setTimeout(r, 600*(i+1))); } }
+    setSignout('failed'); return false; };
+  const doLogout=async()=>{ setShowLogout(false);
+    if(apiMode==='server' && user && !user.demo){
+      try{ localStorage.setItem(SIGNOUT_KEY, String(Date.now())); }catch(e){}
+      try{ signoutChannel() && signoutChannel().postMessage('signout'); }catch(e){}
+      wipeView();
+      if(await confirmSignout()) goSiteHome();
+      return; }
+    wipeView(); goSiteHome(); };
+  // Another tab signed out, or the connection came back while a sign-out was unconfirmed.
+  useEffect(()=>{ const ch=signoutChannel(); const lock=()=>{ wipeView(); setSignout(s=>s||'pending'); };
+    const onMsg=(e)=>{ if(e.data==='signout') lock(); };
+    const onStore=(e)=>{ if(e.key===SIGNOUT_KEY && e.newValue) lock(); if(e.key===SIGNOUT_KEY && !e.newValue) setSignout(null); };
+    const onOnline=()=>{ setSignout(s=>{ if(s==='failed') confirmSignout(); return s; }); };
+    ch && ch.addEventListener('message',onMsg); window.addEventListener('storage',onStore); window.addEventListener('online',onOnline);
+    return ()=>{ ch && ch.removeEventListener('message',onMsg); window.removeEventListener('storage',onStore); window.removeEventListener('online',onOnline); };
+  // eslint-disable-next-line
+  },[]);
   const completeOnboarding=()=>{ setOnboarded(true); setLastUpdated(Date.now()); setLastPrompt(Date.now()); };
   const checkIn=()=>{ const today=new Date().toISOString().slice(0,10); if(profile.lastCheckin===today) return;
     const y=new Date(Date.now()-864e5).toISOString().slice(0,10); const ns=(profile.lastCheckin===y)?(profile.streak||0)+1:1;
@@ -12525,9 +12706,11 @@ function App(){
     API.detect().then(async(mode)=>{
       if(dead) return; setApiMode(mode);
       if(mode==='server'){
+        let pendingOut=false; try{ pendingOut=!!localStorage.getItem(SIGNOUT_KEY); }catch(e){}
+        if(pendingOut && !(await confirmSignout())){ if(!dead){ wipeView(); setBooting(false); } return; }
         try{
           const me=await API.get('/api/auth/session'); if(!me.user) throw new Error('signed out');
-          const st=(await API.get('/api/me/state')).state;
+          const got=await API.get('/api/me/state'); revRef.current=got.updatedAt||0; const st=got.state;
           if(dead) return; applyState(st || { profile:freshProfile(me.user.name) }); setUser(me.user); setSync('saved'); welcomeBack(st);
         }catch(e){
           // No server session: whatever an earlier local session left behind is not trusted.
@@ -12557,14 +12740,18 @@ function App(){
   // Server mode: save the member's state a moment after it changes.
   useEffect(()=>{ if(booting || apiMode!=='server' || !user || user.demo) return;
     setSync('saving');
+    const forUser=user.id;   // bound to the account that made the edit
     const t=setTimeout(()=>{
       const state={ profile, expenses, balances, onboarded, lastUpdated, lastPrompt, lang };
       Object.entries(SYNCED).forEach(([k,key])=>{ const v=lsRead(key); if(v!=null) state[k]=v; });
-      API.put('/api/me/state',{ state }).then(()=>setSync('saved')).catch(e=>{
-        if(e.status===401){ setUser(null); setSync('local'); nav('/login'); return; }
-        setSync(e.offline?'offline':'error');
-        setTimeout(()=>setDirtyTick(x=>x+1), 15000);   // try again
-      });
+      saveChain.current = saveChain.current.then(()=>API.put('/api/me/state',{ state, forUser, baseUpdatedAt:revRef.current })
+        .then(r=>{ if(r && r.updatedAt) revRef.current=r.updatedAt; setSync('saved'); })
+        .catch(e=>{
+          if(e.status===401){ setUser(null); setSync('local'); nav('/login'); return; }
+          if(e.status===409){ setSync('conflict'); return; }   // stale tab or another account: never overwrite
+          setSync(e.offline?'offline':'error');
+          setTimeout(()=>setDirtyTick(x=>x+1), 15000);   // try again
+        }));
     },900);
     return ()=>clearTimeout(t);
   },[profile,expenses,balances,onboarded,lastUpdated,lastPrompt,lang,dirtyTick,user,apiMode,booting]);
@@ -12602,7 +12789,7 @@ function App(){
       try{ if(!localStorage.getItem(key)){ localStorage.setItem(key,'1'); awardXp(ch[2],true); } }catch(e){} }
   },[route, product]);
 
-  const value = { route, nav, user, signup, login, afterVerify, demo, logout:askLogout, askLogout, completeOnboarding, checkIn, onboarded, apiMode, sync, lastUpdated,
+  const value = { retrySave:()=>setDirtyTick(t=>t+1), route, nav, user, signup, login, afterVerify, demo, logout:askLogout, askLogout, completeOnboarding, checkIn, onboarded, apiMode, sync, lastUpdated,
     profile, updateProfile, setProfile, expenses, setExpenses, balances, setBalances,
     lang, setLang, theme, setTheme, mode, setMode, skin, setSkin, product, xp, quests, awardXp, completeQuest, flags, setFlag, layout,
     setRegion, resetAll, exportData, deleteAccount, fmt, metrics, mobileMenu, setMobileMenu, t: tfn(lang) };
@@ -12622,12 +12809,13 @@ function App(){
     {user && onboarded && !redirect && path==='/dashboard' && <DailyCheckIn/>}
     {user && !user.demo && !redirect && path==='/dashboard' && <WhatsNewPopup/>}
     {apiMode==='server' && SERVER_INFO.feedback && !redirect && <FeedbackButton/>}
+    {signout && <SignoutLock state={signout} onRetry={confirmSignout} onDone={goSiteHome}/>}
     {showLogout && <div className="fixed inset-0 z-[150] grid place-items-center p-4">
       <div className="absolute inset-0 bg-charcoal/45" onClick={()=>setShowLogout(false)}/>
       <div className="relative w-full max-w-sm lux-card !p-6 text-center anim-scaleIn">
         <span className="mx-auto grid place-items-center h-12 w-12 rounded-2xl bg-clay/12 text-clayd mb-3"><Icon name="lock" size={22}/></span>
         <h3 className="font-serif text-xl text-charcoal">Log out of Lumera?</h3>
-        <p className="text-sm text-muted mt-1">Your data is saved to this account, you can log back in anytime without redoing the quiz.</p>
+        <p className="text-sm text-muted mt-1">{apiMode!=='server'||!user||user.demo?'You can come back at any time.':sync==='saved'?'Your latest changes are saved to this account.':'Some changes haven’t been saved yet. If you log out now, they may be lost.'}</p>
         <div className="flex gap-2 mt-5"><button onClick={()=>setShowLogout(false)} className="btn btn-ghost flex-1 py-2.5 text-sm">Cancel</button>
           <button onClick={doLogout} className="btn flex-1 py-2.5 text-sm border border-berry/40 text-berry hover:bg-berry/5">Log out</button></div>
       </div>
