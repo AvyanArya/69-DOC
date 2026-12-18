@@ -1138,7 +1138,7 @@ html, body { background: var(--v-ground) !important; }
 html.topo-on .atmo::before { display: none !important; }   /* the live map replaces the still image */
 .atmo::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .3;
     background: url(assets/site/topo.webp) center top / max(2000px, 100vw, 160vh) auto no-repeat; }
-.atmo .aurora, .hero-blur, .bg-video, .final-cta .wash, .page-top .wash, .rest::before, .rest .section::before { display: none !important; }
+.atmo .aurora, .final-cta .wash, .page-top .wash, .rest::before, .rest .section::before { display: none !important; }
 .atmo .grain { opacity: .06 !important; animation: none !important; }
 .hero { background: none !important; }
 a.hero-cta.hero-cta.hero-cta { background: var(--v-accent) !important; color: #fff !important; border-color: transparent !important; padding: 1rem 1.9rem; font-weight: 600; }
@@ -1177,7 +1177,8 @@ a.hero-cta.hero-cta.hero-cta:hover { background: var(--v-accent-hover) !importan
 .patterns-rule { background: var(--v-accent-text) !important; }
 .lock svg { filter: none !important; }
 
-/* No text glow, no hover glow, one accent per page. */
+/* The home hero keeps its video; the topographic map takes over below it.
+   No text glow, no hover glow, one accent per page. */
 .sec-title, .page-title, .headline { text-shadow: none !important; }
 .panel::after { display: none !important; }
 .lock svg *, .lock .ring { filter: none !important; box-shadow: none !important; }
@@ -1201,6 +1202,17 @@ a.hero-cta.hero-cta.hero-cta:hover { background: var(--v-accent-hover) !importan
 
 <div class="page-wrap">
 
+
+    <video class="bg-video" id="bgVideo" playsinline muted preload="auto" aria-hidden="true" tabindex="-1"
+        data-src="https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260328_065045_c44942da-53c6-4804-b734-f9e07fc22e08.mp4"></video>
+    <script>
+    // The video comes from Amazon CloudFront. It loads unless the visitor has
+    // switched it off on the Cookies page, in which case it is never requested.
+    (function () { var v = document.getElementById('bgVideo'); var off = false;
+      try { off = localStorage.getItem('lumera_video_choice') === 'no'; } catch (e) {}
+      if (off) { v.style.display = 'none'; document.documentElement.setAttribute('data-thirdparty', 'off'); }
+      else v.src = v.getAttribute('data-src'); })();
+    </script>
 
     <button type="button" id="motionToggle" class="motion-toggle" hidden>Pause motion</button>
 
