@@ -1118,6 +1118,78 @@ a.lg-panel:hover, .lg-panel.lift:hover {
     .flow-line::after, .lock .ring { animation: none; }
     .deck-card { transition: none; }
 }
+
+/* ================= V31: refined surface =================
+   One purple, used with restraint. A flat dark ground with a fine grain;
+   flat panels; no colour splotches, blobs, glows or gradient text.
+   Colour marks what matters: the primary button, the active item. */
+:root {
+    --v-ground: #121119; --v-panel: #1A1924; --v-panel-2: #21202C;
+    --v-edge: rgba(255,255,255,.08); --v-edge-hi: rgba(255,255,255,.16);
+    --v-accent: #6D4FE6; --v-accent-hover:#5E40D6; --v-accent-text: #B9A8FF;
+    --lg-sweep: none;
+}
+html, body { background: var(--v-ground) !important; }
+.page-wrap { background: transparent !important; }
+.atmo { background: var(--v-ground) !important; }
+/* Life, placed on purpose: four still lights in the brand colours at fixed
+   corners (no drifting blobs, no rainbow wash), the fine grain, and faint
+   line strands taken from the logo's wave. */
+.atmo::before { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(880px 620px at 10% -8%, rgba(124,92,250,.34), transparent 70%), radial-gradient(640px 520px at 100% 22%, rgba(236,72,153,.14), transparent 70%), radial-gradient(760px 540px at 0% 100%, rgba(45,212,191,.11), transparent 70%), radial-gradient(720px 480px at 92% 104%, rgba(235,199,122,.14), transparent 70%); }
+.atmo::after { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .9;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1600 900' fill='none' stroke-linecap='round'%3E%3Cg stroke-width='1.3'%3E%3Cpath d='M-60 620 C 300 500 520 760 820 590 S 1300 360 1660 450' stroke='%23B9A8FF' stroke-opacity='.26'/%3E%3Cpath d='M-60 664 C 320 544 540 804 840 634 S 1320 404 1660 500' stroke='%23B9A8FF' stroke-opacity='.18'/%3E%3Cpath d='M-60 708 C 340 588 560 848 860 678 S 1340 448 1660 550' stroke='%23EBC77A' stroke-opacity='.18'/%3E%3Cpath d='M-60 752 C 360 632 580 892 880 722 S 1360 492 1660 600' stroke='%23F08BC4' stroke-opacity='.10'/%3E%3C/g%3E%3C/svg%3E") center 62% / cover no-repeat; }
+.atmo .aurora, .hero-blur, .bg-video, .final-cta .wash, .page-top .wash, .rest::before, .rest .section::before { display: none !important; }
+.atmo .grain { opacity: .06 !important; animation: none !important; }
+/* The home hero gets its own still light, centred behind the wordmark,
+   with a faint warm edge from the logo's gold. */
+.hero { background:
+    radial-gradient(760px 420px at 50% 42%, rgba(124,92,250,.34), transparent 70%),
+    radial-gradient(900px 300px at 50% 100%, rgba(235,199,122,.08), transparent 70%) !important; }
+a.hero-cta.hero-cta.hero-cta { background: var(--v-accent) !important; color: #fff !important; border-color: transparent !important; padding: 1rem 1.9rem; font-weight: 600; }
+a.hero-cta.hero-cta.hero-cta:hover { background: var(--v-accent-hover) !important; }
+
+/* Headings: solid colour. The hero word is white; accents are one light purple. */
+.grad, .headline .grad, .sec-title .grad, .patterns-title .grad, .page-title .grad {
+    background: none !important; -webkit-background-clip: initial !important; background-clip: initial !important;
+    color: var(--v-accent-text) !important; -webkit-text-fill-color: currentColor !important; }
+.headline .grad { color: hsl(var(--foreground)) !important; }
+
+/* The primary action is the one solid purple thing on the page. */
+.btn-solid, .nav-signup, .ps-go, .consent-accept, .fx-btn {
+    background: var(--v-accent) !important; color: #fff !important; box-shadow: none !important; filter: none !important; border-color: transparent !important; }
+.btn-solid:hover, .nav-signup:hover, .ps-go:hover { background: var(--v-accent-hover) !important; transform: translateY(-1px) !important; box-shadow: none !important; }
+.hero-secondary.liquid-glass, .liquid-glass { background: rgba(255,255,255,.04) !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.liquid-glass::before { display: none !important; }
+
+/* Panels: flat, one edge, no inner light or coloured glow. */
+.lg-panel, .navbar, .patterns-stage, .price-hero, .deck-card, .world-slab, .shot, .rest div.panel.lg-panel {
+    box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.navbar, .shot { background: var(--v-panel) !important; border-color: var(--v-edge) !important; }
+.lg-panel, .deck-card, .price-hero, .patterns-stage {
+    background: color-mix(in srgb, var(--accent, #8B5CF6) 13%, #1A1924) !important;
+    border-color: color-mix(in srgb, var(--accent, #8B5CF6) 32%, transparent) !important; }
+.world-slab { background: color-mix(in srgb, var(--accent) 22%, #1A1924) !important; border-color: color-mix(in srgb, var(--accent) 45%, transparent) !important; }
+.world-slab .stage { background: color-mix(in srgb, var(--accent) 34%, #1A1924) !important; }
+.rest div.panel.lg-panel { background: color-mix(in srgb, var(--pc, #A78BFA) 16%, #1A1924) !important;
+    border-color: color-mix(in srgb, var(--pc, #A78BFA) 40%, transparent) !important; }
+.lg-panel::before, .lg-panel::after, .world-slab .stage::before { display: none !important; }
+.flow-dot { box-shadow: none !important; }
+.price-figure .zero { text-shadow: none !important; color: hsl(var(--foreground)) !important; }
+.deck-dot.on { box-shadow: none !important; }
+.pt-star { filter: none !important; }
+.patterns-strands { opacity: .3 !important; }
+.patterns-rule { background: var(--v-accent-text) !important; }
+.lock svg { filter: none !important; }
+
+/* No text glow, no hover glow, one accent per page. */
+.sec-title, .page-title, .headline { text-shadow: none !important; }
+.panel::after { display: none !important; }
+.lock svg *, .lock .ring { filter: none !important; box-shadow: none !important; }
+.hero-mascot { filter: drop-shadow(0 12px 20px rgba(0,0,0,.35)) !important; }
+.soon-banner { background: #F5B942 !important; box-shadow: none !important; }
+.person .avatar { background: var(--v-panel-2) !important; }
+.footer-inner p { color: hsl(var(--hero-sub)) !important; opacity: .85 !important; }
 </style>
 <style>:root { --accent-a: #7c3aed; --accent-b: #a855f7; --accent-c: #f0abfc; }</style>
 
@@ -1639,6 +1711,31 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
     .ba-side { padding: 26px 22px; }
     .ba-side p { font-size: 1.2rem; }
 }
+
+/* ================= V31: refined surface =================
+   The interactive pieces keep their shapes and their world colours, but each
+   colour is flat: no gradient fills, no coloured glows, no light washes. */
+.cc-face { box-shadow: 0 10px 24px -14px rgba(0,0,0,.6), inset 0 0 0 1px rgba(255,255,255,.18) !important; }
+.cc-front { background: color-mix(in srgb, var(--c) 55%, #1A1924) !important; }
+.cc-back { background: #1F1C2B !important; }
+.cc-art { background: color-mix(in srgb, var(--c) 35%, #15131E) !important; }
+.orbit::after { background: none !important; }
+.orbit-hub { background: #6D4FE6 !important; box-shadow: none !important; }
+.pl-ball { background: var(--c) !important; box-shadow: 0 8px 18px -10px rgba(0,0,0,.6) !important; }
+.pk-chip[aria-selected="true"], .ps-tab[aria-selected="true"] { background: var(--c) !important; box-shadow: none !important; }
+.pk-card { background: color-mix(in srgb, var(--c) 22%, #1A1924) !important; box-shadow: none !important; border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); }
+.sim, .mo-read { background: #1A1924 !important; border-color: rgba(255,255,255,.08) !important; }
+.sim-bar.cash i { background: #64748B !important; }
+.sim-bar.grow i { background: #B9A8FF !important; box-shadow: none !important; }
+.mo-step.on { background: #6D4FE6 !important; box-shadow: none !important; }
+.env-front { background: #6D4FE6 !important; } .env-flap { background: #9B83FB !important; }
+.pass { background: #F5CF6A !important; } .pass::after, .pass::before { animation: none !important; }
+.pack-wrap { background: var(--c) !important; }
+.chat-q .bubble-me { background: #6D4FE6 !important; box-shadow: none !important; }
+.ba-before { background: #263041 !important; } .ba-after { background: #4B3A9E !important; }
+.bento > * { background: color-mix(in srgb, var(--c) 22%, #1A1924) !important; }
+.faces > * { background: #2A2152 !important; }
+.wstrip a { background: color-mix(in srgb, var(--c) 22%, #1A1924) !important; box-shadow: none !important; }
 
 </style>
 

@@ -171,7 +171,9 @@ async function step(name, fn) {
       });
       assert.equal(r, 201);
       await page.reload();
-      await page.getByText('Hello from the end-to-end test').waitFor({ timeout: 8000 });
+      // The post shows in the feed (and as a photo on the corkboard above it).
+      await page.locator('article', { hasText: 'Hello from the end-to-end test' }).first().waitFor({ timeout: 8000 });
+      assert.ok(await page.locator('.polaroid').count() >= 1, 'the corkboard pins the post');
     });
     await step('feedback button sends feedback to the team', async () => {
       await page.click('button:has-text("Feedback")');

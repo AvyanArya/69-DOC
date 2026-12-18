@@ -137,7 +137,7 @@ def asset_uri(rel):
 
 def inline_assets(html):
     # every remaining assets/... reference becomes a data URI
-    return re.sub(r"assets/((?:brand|fonts|team)/[\w.-]+)", lambda m: asset_uri(m.group(1)), html)
+    return re.sub(r"assets/((?:brand|fonts|team|site)/[\w.-]+)", lambda m: asset_uri(m.group(1)), html)
 
 def defer_images(html):
     # <img src="assets/brand/x.webp"> (also inside JS templates) -> data-asset
@@ -685,6 +685,11 @@ out = '''<!DOCTYPE html>
 # favicon are inlined where they stand.
 out = inline_assets(defer_images(out))
 out = out.replace('</body>', ASSET_MAP_JS + '\n</body>', 1)
+
+# The file must stand alone: a picture left as a file path shows as an empty box.
+_left = sorted(set(re.findall(r"assets/[\w./-]+\.(?:webp|png|jpe?g|svg|woff2)", out)))
+if _left:
+    raise SystemExit('offline build: these files are not embedded and would show empty: ' + ', '.join(_left))
 
 # Its own folder and name: "lumera.html" next to the app source "Lumera.html"
 # is the same file on macOS and Windows, where a build could overwrite the source.

@@ -512,14 +512,14 @@ def savings_sim():
 
 
 # ---------------------------------------------------------------- the pages
-WORLD_CARD = ('<a class="panel lg-panel world-card reveal" href="{key}.html" style="text-decoration:none;color:inherit;background:linear-gradient(165deg,{c}55,{c}1A 70%),rgba(26,22,44,.7) !important;border-color:{c}AA !important;box-shadow:none">'
+WORLD_CARD = ('<a class="panel lg-panel world-card reveal" href="{key}.html" style="text-decoration:none;color:inherit;background:color-mix(in srgb,{c} 22%,#1A1924) !important;border-color:{c}77 !important;box-shadow:none">'
               '<span class="wash" style="background:{c}"></span>'
               '<img class="card-mascot" src="assets/brand/{img}.webp" alt="" aria-hidden="true">'
               '<span class="tag" style="color:{c}">{tag}</span>'
               '<h3>{name}</h3><p>{blurb}</p>'
               '<span class="link" style="color:{c}">See what&rsquo;s planned &rarr;</span></a>')
 
-MINI_CARD = ('<a class="panel lg-panel reveal" href="{key}.html" style="text-decoration:none;color:inherit;background:linear-gradient(165deg,{c}55,{c}1A 70%),rgba(26,22,44,.7) !important;border-color:{c}AA !important;box-shadow:none">'
+MINI_CARD = ('<a class="panel lg-panel reveal" href="{key}.html" style="text-decoration:none;color:inherit;background:color-mix(in srgb,{c} 22%,#1A1924) !important;border-color:{c}77 !important;box-shadow:none">'
              '<img class="card-mascot" src="assets/brand/{img}.webp" alt="" aria-hidden="true">'
              '<h3 style="color:#fff">{name}</h3><p style="color:{c};font-weight:600">{tag}</p></a>')
 
@@ -570,7 +570,7 @@ def build():
         'Everything your money needs, in one calm place.',
         ('#4f46e5', '#8b5cf6', '#c4b5fd'),
         'Everything your money needs,', 'in one calm place',
-        'Not another budgeting tab. A financial operating system that understands the invisible patterns behind your spending.',
+        'Enter one month of income and spending, and every tool below works from those same figures: your score, your budget, your goals and your plan.',
         '    <section class="section tight">' + picker() + '</section>\n'
         + sec('Try one now', 'What does a small monthly amount become?', '',
               'Drag the sliders. This is a taste of the Wealth Simulator.', savings_sim())
