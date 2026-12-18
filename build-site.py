@@ -213,6 +213,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 
 FX_CSS = open(os.path.join(ROOT, 'site-fx.css'), encoding='utf-8').read()
 FX_JS = open(os.path.join(ROOT, 'site-fx.js'), encoding='utf-8').read()
+# The living topographic background. One source file, written into the
+# hand-authored home page and app between markers, and into every sub-page.
+TOPO_JS = open(os.path.join(ROOT, 'topo-live.js'), encoding='utf-8').read()
+FX_JS = FX_JS + '\n' + TOPO_JS
+def _inject_topo(fname):
+    path = os.path.join(ROOT, fname); txt = open(path, encoding='utf-8').read()
+    new = re.sub(r'<!-- topo-live:start -->.*?<!-- topo-live:end -->',
+                 lambda m: '<!-- topo-live:start --><script>\n' + TOPO_JS + '\n</script><!-- topo-live:end -->', txt, flags=re.S)
+    if new != txt: open(path, 'w', encoding='utf-8').write(new)
+for _f in ('landing.html', 'Lumera.html'): _inject_topo(_f)
 SUB_CSS = SUB_CSS.replace('</style>', FX_CSS + '\n</style>', 1) if '</style>' in SUB_CSS else SUB_CSS + FX_CSS
 SCRIPT = '<script>\n' + CONSENT_JS + '\n' + FX_JS + '''
 
